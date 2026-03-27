@@ -1,0 +1,114 @@
+"""Tests for window interaction functions."""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock, call, patch
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _mock_win32(monkeypatch):
+    mock_gui = MagicMock()
+    mock_api = MagicMock()
+    mock_con = MagicMock()
+    # Set up constants
+    mock_con.WM_LBUTTONDOWN = 0x0201
+    mock_con.WM_LBUTTONUP = 0x0202
+    mock_con.WM_RBUTTONDOWN = 0x0204
+    mock_con.WM_RBUTTONUP = 0x0205
+    mock_con.WM_MBUTTONDOWN = 0x0207
+    mock_con.WM_MBUTTONUP = 0x0208
+    mock_con.WM_MOUSEMOVE = 0x0200
+    mock_con.WM_CHAR = 0x0102
+    mock_con.MK_LBUTTON = 0x0001
+    mock_con.MK_RBUTTON = 0x0002
+    mock_con.MK_MBUTTON = 0x0010
+    mock_con.MK_CONTROL = 0x0008
+    mock_con.MK_SHIFT = 0x0004
+    mock_gui.IsWindow.return_value = True
+    monkeypatch.setitem(__import__("sys").modules, "win32gui", mock_gui)
+    monkeypatch.setitem(__import__("sys").modules, "win32api", mock_api)
+    monkeypatch.setitem(__import__("sys").modules, "win32con", mock_con)
+    # Clear cached module so it reimports with mocks
+    monkeypatch.delitem(__import__("sys").modules, "snap.interact", raising=False)
+    return {"gui": mock_gui, "api": mock_api, "con": mock_con}
+
+
+class TestClick:
+    def test_left_click_sends_messages(self, _mock_win32):
+        from snap.interact import click
+        click(100, 50, 30)
+        gui = _mock_win32["gui"]
+        assert gui.PostMessage.call_count == 2  # down + up
+
+    def test_ctrl_click_includes_modifier(self, _mock_win32):
+        from snap.interact import click
+        click(100, 50, 30, ctrl=True)
+        gui = _mock_win32["gui"]
+        con = _mock_win32["con"]
+        down_call = gui.PostMessage.call_args_list[0]
+        wparam = down_call[0][2]
+        assert wparam & con.MK_CONTROL
+
+    def test_shift_click_includes_modifier(self, _mock_win32):
+        from snap.interact import click
+        click(100, 50, 30, shift=True)
+        gui = _mock_win32["gui"]
+        con = _mock_win32["con"]
+        down_call = gui.PostMessage.call_args_list[0]
+        wparam = down_call[0][2]
+        assert wparam & con.MK_SHIFT
+
+    def test_invalid_hwnd_exits(self, _mock_win32):
+        _mock_win32["gui"].IsWindow.return_value = False
+        from snap.interact import click
+        with pytest.raises(SystemExit) as exc:
+            click(99999, 50, 30)
+        assert exc.value.code == 3
+
+
+class TestRightClick:
+    def test_right_click_sends_rb_messages(self, _mock_win32):
+        from snap.interact import right_click
+        right_click(100, 50, 30)
+        gui = _mock_win32["gui"]
+        assert gui.PostMessage.call_count == 2
+
+
+class TestMiddleClick:
+    def test_middle_click_sends_mb_messages(self, _mock_win32):
+        from snap.interact import middle_click
+        middle_click(100, 50, 30)
+        gui = _mock_win32["gui"]
+        assert gui.PostMessage.call_count == 2
+
+
+class TestDoubleClick:
+    def test_double_click_sends_four_messages(self, _mock_win32):
+        from snap.interact import double_click
+        double_click(100, 50, 30)
+        gui = _mock_win32["gui"]
+        assert gui.PostMessage.call_count == 4  # 2 clicks × (down + up)
+
+
+class TestTypeText:
+    def test_type_sends_chars(self, _mock_win32):
+        from snap.interact import type_text
+        type_text(100, 50, 30, "abc")
+        api = _mock_win32["api"]
+        assert api.SendMessage.call_count == 3  # one per char
+
+    def test_type_brings_to_front(self, _mock_win32):
+        from snap.interact import type_text
+        type_text(100, 50, 30, "x")
+        gui = _mock_win32["gui"]
+        gui.SetForegroundWindow.assert_called_once_with(100)
+
+
+class TestHover:
+    def test_hover_sends_mousemove(self, _mock_win32):
+        from snap.interact import hover
+        hover(100, 50, 30)
+        gui = _mock_win32["gui"]
+        assert gui.PostMessage.call_count == 1
