@@ -6,8 +6,6 @@ import os
 import time
 from pathlib import Path
 
-import pytest
-
 
 class TestCleanup:
     def test_deletes_old_files(self, tmp_path):
