@@ -1,0 +1,31 @@
+[project]
+name = "h2t-snap"
+version = "0.1.0"
+description = "Standalone screenshot & interact utility for AI agents"
+requires-python = ">=3.10"
+dependencies = [
+    "Pillow>=10.0",
+    "mss>=9.0",
+    "pywin32>=306",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.8"]
+build = ["pyinstaller>=6.0"]
+
+[project.scripts]
+h2t-snap = "snap.__main__:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
