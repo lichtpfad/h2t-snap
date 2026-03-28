@@ -46,6 +46,8 @@ capture → model sees → click/type → capture (verify) → repeat
 
 **Background capture.** h2t-snap uses the Windows PrintWindow API to capture windows even when they're behind other windows. No need to bring the app to the foreground, no need to clear the screen. Your agent works silently.
 
+**Works with GPU-rendered applications.** Unlike screen-region capture tools that struggle with OpenGL and Vulkan surfaces, PrintWindow with `PW_RENDERFULLCONTENT` correctly captures hardware-accelerated content — 3D viewports in Houdini, real-time rendering in TouchDesigner and Unreal Engine, GPU-composited UI in DaVinci Resolve. If the app renders it, h2t-snap captures it.
+
 **<100ms latency.** Screenshot to disk in under 100 milliseconds. No network round-trip, no API call, no VM spin-up. The bottleneck is your model's inference time, not the tool.
 
 **17 MB, zero dependencies.** Single `.exe` compiled with PyInstaller. No Python runtime, no Node.js, no Docker. Download and run.
