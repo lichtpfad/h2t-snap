@@ -241,7 +241,8 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 |---|---|---|---|
 | **Target** | Desktop apps | Browsers | Full desktop |
 | **Install** | 17 MB .exe (Win) / 2.3 MB binary (macOS) | npm + browsers (~200 MB) | Cloud API |
-| **Latency** | <100ms | ~500ms | seconds |
+| **First action** | 108 ms | 2,420 ms (browser launch) | seconds |
+| **Warm latency** | ~120 ms | ~16 ms (in-process) | seconds |
 | **Cost** | Free | Free | API tokens per action |
 | **Background capture** | Yes (PrintWindow/CGWindowList) | N/A | No |
 | **OS** | Windows + macOS | Cross-platform | Linux VM |
@@ -257,6 +258,59 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 | 3 | Interact failed (includes safe-zone violation) |
 | 4 | Ambiguous title — multiple windows matched |
 | 5 | Permission denied (macOS only) |
+
+## Performance
+
+Benchmarked on MacBook Pro (Apple Silicon, macOS 26). Full results: [`docs/benchmark.md`](docs/benchmark.md).
+
+| Metric | h2t-snap | Playwright |
+|--------|----------|-----------|
+| First screenshot (from zero) | **108 ms** | 2,420 ms |
+| Agent loop (capture → click → capture) | **307 ms** | ~2,500 ms (cold) / 42 ms (warm) |
+| Install size | **2.3 MB** | ~200 MB |
+| Desktop apps | **Yes** | No |
+
+h2t-snap is **22x faster to first screenshot** because there's no browser to launch. Playwright is faster for repeated warm operations (in-process API vs separate process per call), but agents spend 1–5 seconds thinking between actions, making the per-call overhead irrelevant.
+
+## macOS Architecture
+
+Native Swift implementation using Apple system frameworks. No external dependencies beyond [swift-argument-parser](https://github.com/apple/swift-argument-parser).
+
+```
+Sources/h2t-snap/
+├── H2TSnap.swift              # @main entry, subcommand registry
+├── Models/Types.swift         # WindowInfo, CaptureResult, SnapError
+├── Core/
+│   ├── WindowManager.swift    # CGWindowListCopyWindowInfo — list/find windows
+│   ├── Capturer.swift         # CGWindowListCreateImage — window/screen capture
+│   ├── Interactor.swift       # CGEvent — mouse clicks, keyboard, hover
+│   ├── Cleanup.swift          # TTL-based screenshot garbage collector
+│   └── Permissions.swift      # Screen Recording + Accessibility checks
+└── Commands/                  # ArgumentParser subcommands (list, capture, click, etc.)
+```
+
+| Component | API | Notes |
+|-----------|-----|-------|
+| Window listing | `CGWindowListCopyWindowInfo` | Filters by layer=0 (app windows only) |
+| Window capture | `CGWindowListCreateImage` | Works even for partially occluded windows |
+| Screen capture | `CGDisplayCreateImage` | Retina-aware (returns 2x on HiDPI) |
+| Mouse events | `CGEvent` | Moves real cursor (no background click on macOS) |
+| Keyboard | `CGEvent` + `keyboardSetUnicodeString` | Full Unicode support |
+| PNG encoding | `NSBitmapImageRep` | Lossless, no external image libraries |
+
+**Why not ScreenCaptureKit?** `SCScreenshotManager` (macOS 14+) requires Xcode 15+ SDK. `CGWindowListCreateImage` works with any Xcode version and provides equivalent functionality for single-frame capture. Migration to ScreenCaptureKit is possible after Xcode update.
+
+## Claude Code Skill
+
+h2t-snap is available as the `h2t:snap` skill in the [lichtpfad/h2t](https://github.com/lichtpfad/h2t) plugin for Claude Code.
+
+```bash
+# Install the plugin (one-time)
+claude plugins marketplace add lichtpfad/h2t
+claude plugins install h2t@lichtpfad
+```
+
+The skill provides agents with guided instructions for the capture → act → verify workflow, safety flags usage, and platform-specific details. It triggers on keywords like "screenshot desktop", "capture window", "click in app".
 
 ## Development
 
