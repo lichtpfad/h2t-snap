@@ -2,7 +2,12 @@
 
 Eyes and hands for AI agents on the desktop.
 
-One executable. 17 MB. No Python, no dependencies, no cloud API.
+One executable. No dependencies, no cloud API.
+
+| Platform | Binary | Size |
+|----------|--------|------|
+| Windows | `h2t-snap.exe` (PyInstaller) | 17 MB |
+| macOS | `h2t-snap` (native Swift) | 2.3 MB |
 
 ## The Problem
 
@@ -47,11 +52,12 @@ h2t-snap capture --title "TouchDesigner"
 
 ## Install
 
-Download `h2t-snap.exe` from [Releases](https://github.com/lichtpfad/h2t-snap/releases) and place in PATH.
+Download from [Releases](https://github.com/lichtpfad/h2t-snap/releases) and place in PATH.
 
-Or build from source:
+### Windows
 
 ```bash
+# Download h2t-snap.exe, place in PATH, or build from source:
 git clone https://github.com/lichtpfad/h2t-snap
 cd h2t-snap
 python -m venv .venv && source .venv/Scripts/activate
@@ -59,6 +65,20 @@ pip install -e ".[dev,build]"
 python build.py
 # → dist/h2t-snap.exe (17 MB)
 ```
+
+### macOS
+
+Requires macOS 13+ (Ventura or later). Build from source:
+
+```bash
+git clone https://github.com/lichtpfad/h2t-snap
+cd h2t-snap
+swift build -c release
+# → .build/release/h2t-snap (2.3 MB)
+cp .build/release/h2t-snap /usr/local/bin/
+```
+
+**First run:** macOS will prompt for Screen Recording and Accessibility permissions. Grant them in System Settings > Privacy & Security.
 
 ## Integration
 
@@ -156,7 +176,12 @@ h2t-snap list --filter "Touch"   # filter by title
 
 ### Window targeting
 
-All commands accept `--title` (substring match) or `--hwnd` (exact handle).
+All commands accept `--title` (substring match) or `--hwnd`/`--window-id` (exact handle).
+
+| Flag | Platform | Description |
+|------|----------|-------------|
+| `--hwnd` | Windows | Window handle (integer) |
+| `--window-id` | macOS | CGWindowID (integer) |
 
 If `--title` matches multiple windows, h2t-snap exits with code 4 and prints matches to stderr. Use `list` to find exact handles.
 
@@ -168,8 +193,8 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 | **Install** | Download 17 MB .exe | npm + browsers (~200 MB) | Cloud API |
 | **Latency** | <100ms | ~500ms | seconds |
 | **Cost** | Free | Free | API tokens per action |
-| **Background capture** | Yes (PrintWindow) | N/A | No |
-| **OS** | Windows (macOS planned) | Cross-platform | Linux VM |
+| **Background capture** | Yes (PrintWindow/CGWindowList) | N/A | No |
+| **OS** | Windows + macOS | Cross-platform | Linux VM |
 | **Dependencies** | None | Node.js | API key |
 
 ## Exit codes
@@ -181,14 +206,25 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 | 2 | Capture failed |
 | 3 | Interact failed |
 | 4 | Ambiguous title — multiple windows matched |
+| 5 | Permission denied (macOS only) |
 
 ## Development
+
+### Windows (Python)
 
 ```bash
 python -m venv .venv && source .venv/Scripts/activate
 pip install -e ".[dev]"
 pytest tests/ -v       # 35 tests
 ruff check snap/ tests/
+```
+
+### macOS (Swift)
+
+```bash
+swift build            # debug build
+swift test             # 14 tests
+swift build -c release # optimized binary
 ```
 
 ## License
