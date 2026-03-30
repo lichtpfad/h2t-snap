@@ -19,9 +19,13 @@ struct HoverCommand: ParsableCommand {
     var y: Int
 
     func run() throws {
-        try Permissions.requireAccessibility()
-        let win = try resolveWindow(windowId: windowId, title: title)
-        let point = Interactor.toScreenPoint(x: x, y: y, windowRect: win.rect)
-        Interactor.hover(at: point)
+        do {
+            try Permissions.requireAccessibility()
+            let win = try resolveWindow(windowId: windowId, title: title)
+            let point = Interactor.toScreenPoint(x: x, y: y, windowRect: win.rect)
+            Interactor.hover(at: point)
+        } catch let e as SnapError {
+            throw ExitCode(snapError: e)
+        }
     }
 }

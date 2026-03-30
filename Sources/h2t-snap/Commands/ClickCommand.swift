@@ -27,10 +27,14 @@ struct ClickCommand: ParsableCommand {
     )
     @OptionGroup var options: InteractOptions
     func run() throws {
-        try Permissions.requireAccessibility()
-        let win = try resolveWindow(windowId: options.windowId, title: options.title)
-        let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
-        Interactor.click(at: point, ctrl: options.ctrl, shift: options.shift)
+        do {
+            try Permissions.requireAccessibility()
+            let win = try resolveWindow(windowId: options.windowId, title: options.title)
+            let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
+            Interactor.click(at: point, ctrl: options.ctrl, shift: options.shift)
+        } catch let e as SnapError {
+            throw ExitCode(snapError: e)
+        }
     }
 }
 
@@ -40,10 +44,14 @@ struct DClickCommand: ParsableCommand {
     )
     @OptionGroup var options: InteractOptions
     func run() throws {
-        try Permissions.requireAccessibility()
-        let win = try resolveWindow(windowId: options.windowId, title: options.title)
-        let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
-        Interactor.doubleClick(at: point, ctrl: options.ctrl, shift: options.shift)
+        do {
+            try Permissions.requireAccessibility()
+            let win = try resolveWindow(windowId: options.windowId, title: options.title)
+            let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
+            Interactor.doubleClick(at: point, ctrl: options.ctrl, shift: options.shift)
+        } catch let e as SnapError {
+            throw ExitCode(snapError: e)
+        }
     }
 }
 
@@ -53,10 +61,14 @@ struct RClickCommand: ParsableCommand {
     )
     @OptionGroup var options: InteractOptions
     func run() throws {
-        try Permissions.requireAccessibility()
-        let win = try resolveWindow(windowId: options.windowId, title: options.title)
-        let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
-        Interactor.rightClick(at: point, ctrl: options.ctrl, shift: options.shift)
+        do {
+            try Permissions.requireAccessibility()
+            let win = try resolveWindow(windowId: options.windowId, title: options.title)
+            let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
+            Interactor.rightClick(at: point, ctrl: options.ctrl, shift: options.shift)
+        } catch let e as SnapError {
+            throw ExitCode(snapError: e)
+        }
     }
 }
 
@@ -66,9 +78,13 @@ struct MClickCommand: ParsableCommand {
     )
     @OptionGroup var options: InteractOptions
     func run() throws {
-        try Permissions.requireAccessibility()
-        let win = try resolveWindow(windowId: options.windowId, title: options.title)
-        let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
-        Interactor.middleClick(at: point, ctrl: options.ctrl, shift: options.shift)
+        do {
+            try Permissions.requireAccessibility()
+            let win = try resolveWindow(windowId: options.windowId, title: options.title)
+            let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
+            Interactor.middleClick(at: point, ctrl: options.ctrl, shift: options.shift)
+        } catch let e as SnapError {
+            throw ExitCode(snapError: e)
+        }
     }
 }
