@@ -31,6 +31,8 @@ Works with any desktop application. Not for browsers — use Playwright for thos
 
 ## Quick Start
 
+### Windows
+
 ```bash
 # Download h2t-snap.exe from Releases, add to PATH, then:
 
@@ -42,6 +44,26 @@ h2t-snap capture --title "TouchDesigner" --json
 # → {"path": "C:\\...\\snap_20260328.png", "width": 1920, "height": 1080, ...}
 
 # Click somewhere
+h2t-snap click --title "TouchDesigner" --x 450 --y 320
+
+# Verify
+h2t-snap capture --title "TouchDesigner"
+```
+
+### macOS
+
+```bash
+# Build from source, install to PATH, then:
+
+# See what's running
+h2t-snap list
+# → [{"index": 0, "window_id": 12345, "title": "TouchDesigner", "owner": "TouchDesigner", ...}]
+
+# Screenshot a window
+h2t-snap capture --title "TouchDesigner" --json
+# → {"path": "/tmp/h2t-snap/snap_20260328.png", "width": 1920, "height": 1080, ...}
+
+# Click somewhere (coordinates are window-relative; h2t-snap converts to screen coords)
 h2t-snap click --title "TouchDesigner" --x 450 --y 320
 
 # Verify
@@ -68,7 +90,7 @@ python build.py
 
 ### macOS
 
-Requires macOS 13+ (Ventura or later). Build from source:
+Requires macOS 14+ (Sonoma or later). Build from source:
 
 ```bash
 git clone https://github.com/lichtpfad/h2t-snap
@@ -78,7 +100,11 @@ swift build -c release
 cp .build/release/h2t-snap /usr/local/bin/
 ```
 
-**First run:** macOS will prompt for Screen Recording and Accessibility permissions. Grant them in System Settings > Privacy & Security.
+**Permissions:** macOS requires two grants before h2t-snap can work:
+- **Screen Recording** — needed for `capture`. Grant in System Settings > Privacy & Security > Screen Recording.
+- **Accessibility** — needed for `click`, `type`, `hover`. Grant in System Settings > Privacy & Security > Accessibility.
+
+On first run, h2t-snap triggers the system permission dialog automatically. If denied, it exits with code 5 and prints instructions. Re-run after granting.
 
 ## Integration
 
@@ -130,8 +156,13 @@ subprocess.run(["h2t-snap", "click", "--title", "Photoshop", "--x", "450", "--y"
 
 **list** prints a JSON array of visible windows:
 ```json
-[{"index": 0, "hwnd": 12345, "title": "TouchDesigner - project.toe", "rect": [0, 0, 1920, 1080]}]
+[
+  {"index": 0, "hwnd": 12345, "title": "TouchDesigner - project.toe", "rect": [0, 0, 1920, 1080]},
+  {"index": 0, "window_id": 12345, "title": "TouchDesigner - project.toe", "owner": "TouchDesigner", "rect": [0, 0, 1920, 1080]}
+]
 ```
+
+(`hwnd` on Windows, `window_id` on macOS)
 
 **interact** commands (click, type, etc.) produce no output on success. Errors go to stderr.
 
@@ -141,16 +172,19 @@ subprocess.run(["h2t-snap", "click", "--title", "Photoshop", "--x", "450", "--y"
 
 ```bash
 h2t-snap capture --title "App Name"        # by title substring
-h2t-snap capture --hwnd 12345              # by exact window handle
+h2t-snap capture --hwnd 12345              # by exact handle (Windows)
+h2t-snap capture --window-id 12345        # by exact handle (macOS)
 h2t-snap capture --screen                  # full primary screen
-h2t-snap capture --screen --monitor 2      # specific monitor
-h2t-snap capture --title "App" --foreground  # fast mss capture (needs visible window)
+h2t-snap capture --screen --monitor 2      # specific monitor (Windows)
+h2t-snap capture --screen --display 2      # specific display (macOS)
 h2t-snap capture --title "App" -o out.png  # custom output path
 h2t-snap capture --title "App" --json      # JSON metadata
 h2t-snap capture --title "App" --ttl 0     # disable auto-cleanup
 ```
 
-Default: saves to `%TEMP%/h2t-snap/`, auto-deletes after 30 minutes.
+Default: saves to `%TEMP%/h2t-snap/` (Windows) or `/tmp/h2t-snap/` (macOS), auto-deletes after 30 minutes.
+
+Note: `--foreground` (fast mss capture) is Windows-only and not available on macOS. CGWindowListCreateImage captures any window regardless of occlusion.
 
 ### Interact
 
@@ -165,7 +199,23 @@ h2t-snap hover   --title "App" --x 450 --y 320          # hover
 
 Modifier keys: `--ctrl`, `--shift` (combinable with any click).
 
-Click, hover, and mouse buttons work in background (window can be behind others). Type brings the window to foreground.
+Coordinates are always **window-relative** — pass `--x` and `--y` as pixel offsets from the window's top-left corner. h2t-snap converts to screen coordinates internally.
+
+**Background behavior:**
+- Windows: click, hover, and mouse buttons work in background (window can be behind others). Type brings the window to foreground.
+- macOS: CGEvent always moves the real cursor. All interact commands bring the window to foreground.
+
+#### Safety flags
+
+```bash
+h2t-snap click --title "App" --x 450 --y 320 --dry-run
+# Prints JSON with action, coordinates (window-relative + screen-absolute), window info — without executing
+
+h2t-snap click --title "App" --x 450 --y 320 --safe-zone "0,0,800,600"
+# Restricts clicks to the given window-relative rectangle. Exits with code 3 if outside.
+```
+
+`--dry-run` is useful for agent verification before acting. `--safe-zone "x1,y1,x2,y2"` prevents clicks outside a known-safe region.
 
 ### List
 
@@ -176,7 +226,7 @@ h2t-snap list --filter "Touch"   # filter by title
 
 ### Window targeting
 
-All commands accept `--title` (substring match) or `--hwnd`/`--window-id` (exact handle).
+All commands accept `--title` (substring match) or a platform-specific handle flag.
 
 | Flag | Platform | Description |
 |------|----------|-------------|
@@ -190,7 +240,7 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 | | h2t-snap | Playwright | Computer Use (Anthropic) |
 |---|---|---|---|
 | **Target** | Desktop apps | Browsers | Full desktop |
-| **Install** | Download 17 MB .exe | npm + browsers (~200 MB) | Cloud API |
+| **Install** | 17 MB .exe (Win) / 2.3 MB binary (macOS) | npm + browsers (~200 MB) | Cloud API |
 | **Latency** | <100ms | ~500ms | seconds |
 | **Cost** | Free | Free | API tokens per action |
 | **Background capture** | Yes (PrintWindow/CGWindowList) | N/A | No |
@@ -204,7 +254,7 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 | 0 | Success |
 | 1 | Window not found |
 | 2 | Capture failed |
-| 3 | Interact failed |
+| 3 | Interact failed (includes safe-zone violation) |
 | 4 | Ambiguous title — multiple windows matched |
 | 5 | Permission denied (macOS only) |
 
