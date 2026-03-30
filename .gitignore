@@ -5,3 +5,8 @@ dist/
 build/
 *.spec
 *.egg-info/
+
+# Swift
+.build/
+.swiftpm/
+Package.resolved
