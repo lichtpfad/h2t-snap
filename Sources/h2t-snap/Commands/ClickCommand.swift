@@ -19,6 +19,12 @@ struct InteractOptions: ParsableArguments {
 
     @Flag(name: .long, help: "Hold Shift")
     var shift = false
+
+    @Flag(name: .long, help: "Print action without executing")
+    var dryRun = false
+
+    @Option(name: .long, help: "Restrict clicks to zone: x1,y1,x2,y2 (window-relative)")
+    var safeZone: String?
 }
 
 struct ClickCommand: ParsableCommand {
@@ -29,8 +35,10 @@ struct ClickCommand: ParsableCommand {
     func run() throws {
         do {
             try Permissions.requireAccessibility()
+            try validateSafeZone(options.safeZone, x: options.x, y: options.y)
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
+            if handleDryRun(options.dryRun, action: "click", x: options.x, y: options.y, window: win, screenPoint: point) { return }
             Interactor.click(at: point, ctrl: options.ctrl, shift: options.shift)
         } catch let e as SnapError {
             throw ExitCode(snapError: e)
@@ -46,8 +54,10 @@ struct DClickCommand: ParsableCommand {
     func run() throws {
         do {
             try Permissions.requireAccessibility()
+            try validateSafeZone(options.safeZone, x: options.x, y: options.y)
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
+            if handleDryRun(options.dryRun, action: "dclick", x: options.x, y: options.y, window: win, screenPoint: point) { return }
             Interactor.doubleClick(at: point, ctrl: options.ctrl, shift: options.shift)
         } catch let e as SnapError {
             throw ExitCode(snapError: e)
@@ -63,8 +73,10 @@ struct RClickCommand: ParsableCommand {
     func run() throws {
         do {
             try Permissions.requireAccessibility()
+            try validateSafeZone(options.safeZone, x: options.x, y: options.y)
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
+            if handleDryRun(options.dryRun, action: "rclick", x: options.x, y: options.y, window: win, screenPoint: point) { return }
             Interactor.rightClick(at: point, ctrl: options.ctrl, shift: options.shift)
         } catch let e as SnapError {
             throw ExitCode(snapError: e)
@@ -80,8 +92,10 @@ struct MClickCommand: ParsableCommand {
     func run() throws {
         do {
             try Permissions.requireAccessibility()
+            try validateSafeZone(options.safeZone, x: options.x, y: options.y)
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
+            if handleDryRun(options.dryRun, action: "mclick", x: options.x, y: options.y, window: win, screenPoint: point) { return }
             Interactor.middleClick(at: point, ctrl: options.ctrl, shift: options.shift)
         } catch let e as SnapError {
             throw ExitCode(snapError: e)

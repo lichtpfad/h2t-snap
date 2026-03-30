@@ -49,3 +49,41 @@ extension ExitCode {
         self.init(snapError.exitCode)
     }
 }
+
+/// Parse "x1,y1,x2,y2" into (x1, y1, x2, y2) rect.
+func parseSafeZone(_ value: String) throws -> (Int, Int, Int, Int) {
+    let parts = value.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+    guard parts.count == 4 else {
+        throw SnapError.interactFailed("--safe-zone must be x1,y1,x2,y2 (got: \(value))")
+    }
+    return (parts[0], parts[1], parts[2], parts[3])
+}
+
+/// Validate that (x, y) is within the safe zone. Coordinates are window-relative.
+func validateSafeZone(_ zone: String?, x: Int, y: Int) throws {
+    guard let zone = zone else { return }
+    let (x1, y1, x2, y2) = try parseSafeZone(zone)
+    if x < x1 || x > x2 || y < y1 || y > y2 {
+        throw SnapError.interactFailed(
+            "click (\(x),\(y)) outside safe zone (\(x1),\(y1))-(\(x2),\(y2))"
+        )
+    }
+}
+
+/// Print dry-run info as JSON and return true if dry-run mode.
+func handleDryRun(_ dryRun: Bool, action: String, x: Int, y: Int, window: WindowInfo, screenPoint: CGPoint) -> Bool {
+    guard dryRun else { return false }
+    let info: [String: Any] = [
+        "dry_run": true,
+        "action": action,
+        "window_relative": ["x": x, "y": y],
+        "screen_absolute": ["x": Int(screenPoint.x), "y": Int(screenPoint.y)],
+        "window": window.title.isEmpty ? window.ownerName : window.title,
+        "window_id": window.windowID,
+    ]
+    if let data = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted, .sortedKeys]),
+       let str = String(data: data, encoding: .utf8) {
+        print(str)
+    }
+    return true
+}
