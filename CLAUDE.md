@@ -1,0 +1,59 @@
+# h2t-snap
+
+> Cross-platform desktop capture & interaction CLI (Windows + macOS)
+
+## Quick Context
+- **Type:** CLI tool / library
+- **Status:** v0.2.0 — stable, dual-platform
+- **Ecosystem:** h2t platform — serves h2t-ai, development-workflow
+- **Repos:** `C:/dev/h2t-snap` (Windows), `Sources/h2t-snap/` (macOS Swift)
+
+## What This Does
+Provides screenshot capture, window listing, click and text-input automation for desktop apps.
+Windows uses Python + PyInstaller (17 MB exe); macOS uses Swift native binary (2.4 MB, arm64).
+Both platforms expose an identical CLI contract: same flags, same JSON output schema, same exit codes.
+
+## Architecture
+```
+Windows: snap/__main__.py → capture.py / interact.py / windows.py / cleanup.py
+macOS:   Sources/h2t-snap/ → Capturer.swift / Interactor.swift / WindowManager.swift
+```
+Screenshots land in `%TEMP%/h2t-snap/` (Windows) with auto-cleanup after 30 min.
+JSON output is platform-agnostic — callers need no platform branching.
+
+## Key Files
+| File | Purpose |
+|------|---------|
+| `snap/__main__.py` | Windows entry point, CLI routing |
+| `snap/capture.py` | Screenshot logic (win32) |
+| `snap/interact.py` | Click / type automation |
+| `snap/windows.py` | Window enumeration (win32gui) |
+| `Sources/h2t-snap/Capturer.swift` | macOS screen capture (ScreenCaptureKit) |
+| `Sources/h2t-snap/WindowManager.swift` | macOS window listing |
+
+## CLI / API
+```bash
+h2t-snap list [--filter "TouchDesigner"]         # enumerate windows → JSON
+h2t-snap capture --hwnd 12345 --json             # screenshot by HWND (Windows)
+h2t-snap capture --window-title "App" --json     # screenshot by title (macOS)
+h2t-snap click --hwnd 12345 --x 450 --y 320     # click
+h2t-snap type --hwnd 12345 --x 450 --y 320 --text "hello"
+h2t-snap capture --dry-run --safe-zone           # safety flags, both platforms
+```
+
+## Dependencies
+- **Hard (Win):** Python 3.x, pywin32 (win32gui), PyInstaller for distribution
+- **Hard (mac):** Swift 5.9+, ScreenCaptureKit, macOS 13+
+- **Enables:** h2t-ai (agent visual feedback), h2t-dcc (TD automation)
+
+## Current Focus
+- Add CI (currently none — both platforms untested on push)
+- Refactor Windows library code to remove top-level `win32gui` import and `sys.exit()` calls
+- Add integration examples for h2t-ai / h2t-dcc callers
+
+## Agent Notes
+- **sys.exit() in Windows library code** — prevents use as imported module; call only via subprocess or the exe
+- **Window identity differs per platform:** Windows uses HWND (integer), macOS uses `--window-title` string
+- **win32gui imported at top level** in Windows modules — importing `snap` on non-Windows will crash
+- macOS binary is arm64-only; no x86_64 or universal build yet
+- Tests: 5 files (Windows), 14 tests (macOS) — no shared test harness
