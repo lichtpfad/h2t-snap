@@ -73,15 +73,17 @@ func validateSafeZone(_ zone: String?, x: Int, y: Int) throws {
 /// Print dry-run info as JSON and return true if dry-run mode.
 func handleDryRun(_ dryRun: Bool, action: String, x: Int, y: Int, window: WindowInfo, screenPoint: CGPoint) -> Bool {
     guard dryRun else { return false }
-    let info: [String: Any] = [
-        "dry_run": true,
-        "action": action,
-        "window_relative": ["x": x, "y": y],
-        "screen_absolute": ["x": Int(screenPoint.x), "y": Int(screenPoint.y)],
-        "window": window.title.isEmpty ? window.ownerName : window.title,
-        "window_id": window.windowID,
-    ]
-    if let data = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted, .sortedKeys]),
+    let result = DryRunResult(
+        dryRun: true,
+        action: action,
+        windowRelative: ["x": x, "y": y],
+        screenAbsolute: ["x": Int(screenPoint.x), "y": Int(screenPoint.y)],
+        window: window.title.isEmpty ? window.ownerName : window.title,
+        windowId: window.windowID
+    )
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    if let data = try? encoder.encode(result),
        let str = String(data: data, encoding: .utf8) {
         print(str)
     }

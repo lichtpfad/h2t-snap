@@ -14,7 +14,7 @@ CLICK_DELAY = 0.05
 
 def _make_lparam(x: int, y: int) -> int:
     """Pack (x, y) into lParam for mouse messages."""
-    return (y << 16) | (x & 0xFFFF)
+    return ((y & 0xFFFF) << 16) | (x & 0xFFFF)
 
 
 def _check_hwnd(hwnd: int) -> None:
@@ -63,10 +63,17 @@ def double_click(
     hwnd: int, x: int, y: int,
     ctrl: bool = False, shift: bool = False,
 ) -> None:
-    """Emulated double click (two sequential clicks). Background-safe."""
-    click(hwnd, x, y, ctrl=ctrl, shift=shift)
+    """True double click via WM_LBUTTONDBLCLK. Background-safe."""
+    _check_hwnd(hwnd)
+    lparam = _make_lparam(x, y)
+    wparam = win32con.MK_LBUTTON | _modifier_flags(ctrl, shift)
+    win32gui.PostMessage(hwnd, win32con.WM_LBUTTONDOWN, wparam, lparam)
     time.sleep(CLICK_DELAY)
-    click(hwnd, x, y, ctrl=ctrl, shift=shift)
+    win32gui.PostMessage(hwnd, win32con.WM_LBUTTONUP, 0, lparam)
+    time.sleep(CLICK_DELAY)
+    win32gui.PostMessage(hwnd, win32con.WM_LBUTTONDBLCLK, wparam, lparam)
+    time.sleep(CLICK_DELAY)
+    win32gui.PostMessage(hwnd, win32con.WM_LBUTTONUP, 0, lparam)
 
 
 def right_click(

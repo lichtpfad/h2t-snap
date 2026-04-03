@@ -83,11 +83,12 @@ public struct Interactor {
         usleep(100_000)
         for char in text {
             let chars = Array(String(char).utf16)
-            let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
+            guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+                  let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)
+            else { continue }
             keyDown.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: chars)
             keyDown.post(tap: .cghidEventTap)
 
-            let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)!
             keyUp.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: chars)
             keyUp.post(tap: .cghidEventTap)
 

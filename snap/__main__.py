@@ -66,45 +66,104 @@ def cmd_capture(args) -> None:
         print(path)
 
 
+def _parse_safe_zone(value: str) -> tuple[int, int, int, int]:
+    """Parse 'x1,y1,x2,y2' into a rect tuple."""
+    parts = [p.strip() for p in value.split(",")]
+    if len(parts) != 4:
+        print(f"Error: --safe-zone must be x1,y1,x2,y2 (got: {value})", file=sys.stderr)
+        sys.exit(3)
+    try:
+        return tuple(int(p) for p in parts)
+    except ValueError:
+        print(f"Error: --safe-zone values must be integers (got: {value})", file=sys.stderr)
+        sys.exit(3)
+
+
+def _validate_safe_zone(args) -> None:
+    """Exit with code 3 if coordinates are outside safe zone."""
+    if not hasattr(args, "safe_zone") or not args.safe_zone:
+        return
+    x1, y1, x2, y2 = _parse_safe_zone(args.safe_zone)
+    if args.x < x1 or args.x > x2 or args.y < y1 or args.y > y2:
+        print(
+            f"Error: ({args.x},{args.y}) outside safe zone ({x1},{y1})-({x2},{y2})",
+            file=sys.stderr,
+        )
+        sys.exit(3)
+
+
+def _handle_dry_run(args, action: str, hwnd: int, title: str) -> bool:
+    """Print dry-run JSON and return True if --dry-run is active."""
+    if not getattr(args, "dry_run", False):
+        return False
+    data = {
+        "dry_run": True,
+        "action": action,
+        "window_relative": {"x": args.x, "y": args.y},
+        "window": title,
+        "hwnd": hwnd,
+    }
+    _print_json(data)
+    return True
+
+
 def cmd_click(args) -> None:
     from snap.interact import click
 
-    hwnd, _ = _resolve_window(args)
+    _validate_safe_zone(args)
+    hwnd, title = _resolve_window(args)
+    if _handle_dry_run(args, "click", hwnd, title):
+        return
     click(hwnd, args.x, args.y, ctrl=args.ctrl, shift=args.shift)
 
 
 def cmd_dclick(args) -> None:
     from snap.interact import double_click
 
-    hwnd, _ = _resolve_window(args)
+    _validate_safe_zone(args)
+    hwnd, title = _resolve_window(args)
+    if _handle_dry_run(args, "dclick", hwnd, title):
+        return
     double_click(hwnd, args.x, args.y, ctrl=args.ctrl, shift=args.shift)
 
 
 def cmd_rclick(args) -> None:
     from snap.interact import right_click
 
-    hwnd, _ = _resolve_window(args)
+    _validate_safe_zone(args)
+    hwnd, title = _resolve_window(args)
+    if _handle_dry_run(args, "rclick", hwnd, title):
+        return
     right_click(hwnd, args.x, args.y, ctrl=args.ctrl, shift=args.shift)
 
 
 def cmd_mclick(args) -> None:
     from snap.interact import middle_click
 
-    hwnd, _ = _resolve_window(args)
+    _validate_safe_zone(args)
+    hwnd, title = _resolve_window(args)
+    if _handle_dry_run(args, "mclick", hwnd, title):
+        return
     middle_click(hwnd, args.x, args.y, ctrl=args.ctrl, shift=args.shift)
 
 
 def cmd_type(args) -> None:
     from snap.interact import type_text
 
-    hwnd, _ = _resolve_window(args)
+    _validate_safe_zone(args)
+    hwnd, title = _resolve_window(args)
+    if _handle_dry_run(args, "type", hwnd, title):
+        return
     type_text(hwnd, args.x, args.y, args.text)
 
 
 def cmd_hover(args) -> None:
     from snap.interact import hover
 
-    hwnd, _ = _resolve_window(args)
+    _validate_safe_zone(args)
+    hwnd, title = _resolve_window(args)
+    if _handle_dry_run(args, "hover", hwnd, title):
+        return
     hover(hwnd, args.x, args.y)
 
 
@@ -122,6 +181,13 @@ def _add_coord_args(parser: argparse.ArgumentParser) -> None:
 def _add_modifier_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--ctrl", action="store_true", help="Hold Ctrl")
     parser.add_argument("--shift", action="store_true", help="Hold Shift")
+
+
+def _add_safety_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--dry-run", action="store_true", help="Print action without executing")
+    parser.add_argument(
+        "--safe-zone", help="Restrict to zone: x1,y1,x2,y2 (window-relative)"
+    )
 
 
 def main() -> None:
@@ -160,35 +226,41 @@ def main() -> None:
     _add_window_args(p_click)
     _add_coord_args(p_click)
     _add_modifier_args(p_click)
+    _add_safety_args(p_click)
 
     # --- dclick ---
     p_dclick = sub.add_parser("dclick", help="Double click")
     _add_window_args(p_dclick)
     _add_coord_args(p_dclick)
     _add_modifier_args(p_dclick)
+    _add_safety_args(p_dclick)
 
     # --- rclick ---
     p_rclick = sub.add_parser("rclick", help="Right click")
     _add_window_args(p_rclick)
     _add_coord_args(p_rclick)
     _add_modifier_args(p_rclick)
+    _add_safety_args(p_rclick)
 
     # --- mclick ---
     p_mclick = sub.add_parser("mclick", help="Middle click")
     _add_window_args(p_mclick)
     _add_coord_args(p_mclick)
     _add_modifier_args(p_mclick)
+    _add_safety_args(p_mclick)
 
     # --- type ---
     p_type = sub.add_parser("type", help="Type text (foreground)")
     _add_window_args(p_type)
     _add_coord_args(p_type)
     p_type.add_argument("--text", required=True, help="Text to type")
+    _add_safety_args(p_type)
 
     # --- hover ---
     p_hover = sub.add_parser("hover", help="Hover mouse")
     _add_window_args(p_hover)
     _add_coord_args(p_hover)
+    _add_safety_args(p_hover)
 
     args = parser.parse_args()
 
@@ -206,7 +278,13 @@ def main() -> None:
         "type": cmd_type,
         "hover": cmd_hover,
     }
-    commands[args.command](args)
+    try:
+        commands[args.command](args)
+    except SystemExit:
+        raise
+    except Exception as e:
+        _print_json({"error": str(e), "type": type(e).__name__})
+        sys.exit(1)
 
 
 if __name__ == "__main__":

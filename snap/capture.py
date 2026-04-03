@@ -53,31 +53,31 @@ def _grab_printwindow(hwnd: int) -> Image.Image:
     hwnd_dc = win32gui.GetWindowDC(hwnd)
     mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
     save_dc = mfc_dc.CreateCompatibleDC()
-
     bitmap = win32ui.CreateBitmap()
     bitmap.CreateCompatibleBitmap(mfc_dc, w, h)
     save_dc.SelectObject(bitmap)
 
-    # PW_RENDERFULLCONTENT = 2
-    windll.user32.PrintWindow(hwnd, save_dc.GetSafeHdc(), 2)
+    try:
+        # PW_RENDERFULLCONTENT = 2
+        windll.user32.PrintWindow(hwnd, save_dc.GetSafeHdc(), 2)
 
-    bmp_info = bitmap.GetInfo()
-    bmp_bits = bitmap.GetBitmapBits(True)
+        bmp_info = bitmap.GetInfo()
+        bmp_bits = bitmap.GetBitmapBits(True)
 
-    img = Image.frombuffer(
-        "RGB",
-        (bmp_info["bmWidth"], bmp_info["bmHeight"]),
-        bmp_bits,
-        "raw",
-        "BGRX",
-        0,
-        1,
-    )
-
-    save_dc.DeleteDC()
-    mfc_dc.DeleteDC()
-    win32gui.ReleaseDC(hwnd, hwnd_dc)
-    win32gui.DeleteObject(bitmap.GetHandle())
+        img = Image.frombuffer(
+            "RGB",
+            (bmp_info["bmWidth"], bmp_info["bmHeight"]),
+            bmp_bits,
+            "raw",
+            "BGRX",
+            0,
+            1,
+        )
+    finally:
+        save_dc.DeleteDC()
+        mfc_dc.DeleteDC()
+        win32gui.ReleaseDC(hwnd, hwnd_dc)
+        win32gui.DeleteObject(bitmap.GetHandle())
 
     return img
 
@@ -131,7 +131,7 @@ def save_image(img: Image.Image, output: str | None = None) -> str:
         path.parent.mkdir(parents=True, exist_ok=True)
     else:
         TEMP_DIR.mkdir(parents=True, exist_ok=True)
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         path = TEMP_DIR / f"snap_{ts}.png"
 
     img.save(str(path))

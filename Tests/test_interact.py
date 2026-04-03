@@ -19,6 +19,7 @@ def _mock_win32(monkeypatch):
     mock_con.WM_RBUTTONUP = 0x0205
     mock_con.WM_MBUTTONDOWN = 0x0207
     mock_con.WM_MBUTTONUP = 0x0208
+    mock_con.WM_LBUTTONDBLCLK = 0x0203
     mock_con.WM_MOUSEMOVE = 0x0200
     mock_con.WM_CHAR = 0x0102
     mock_con.MK_LBUTTON = 0x0001
@@ -33,6 +34,33 @@ def _mock_win32(monkeypatch):
     # Clear cached module so it reimports with mocks
     monkeypatch.delitem(__import__("sys").modules, "snap.interact", raising=False)
     return {"gui": mock_gui, "api": mock_api, "con": mock_con}
+
+
+class TestMakeLparam:
+    """_make_lparam is a pure function — test without Win32 mocks."""
+
+    def test_positive_coords(self, _mock_win32):
+        from snap.interact import _make_lparam
+        assert _make_lparam(100, 200) == (200 << 16) | 100
+
+    def test_negative_y_multi_monitor(self, _mock_win32):
+        from snap.interact import _make_lparam
+        result = _make_lparam(100, -10)
+        # Must produce valid 32-bit MAKELPARAM: (0xFFF6 << 16) | 0x0064
+        expected = ((-10 & 0xFFFF) << 16) | 100
+        assert result == expected
+        assert 0 <= result <= 0xFFFFFFFF
+
+    def test_negative_x(self, _mock_win32):
+        from snap.interact import _make_lparam
+        result = _make_lparam(-5, 100)
+        expected = (100 << 16) | (-5 & 0xFFFF)
+        assert result == expected
+        assert 0 <= result <= 0xFFFFFFFF
+
+    def test_zero_coords(self, _mock_win32):
+        from snap.interact import _make_lparam
+        assert _make_lparam(0, 0) == 0
 
 
 class TestClick:
@@ -89,7 +117,11 @@ class TestDoubleClick:
         from snap.interact import double_click
         double_click(100, 50, 30)
         gui = _mock_win32["gui"]
-        assert gui.PostMessage.call_count == 4  # 2 clicks × (down + up)
+        con = _mock_win32["con"]
+        assert gui.PostMessage.call_count == 4  # down, up, dblclk, up
+        msgs = [call[0][1] for call in gui.PostMessage.call_args_list]
+        assert msgs == [con.WM_LBUTTONDOWN, con.WM_LBUTTONUP,
+                        con.WM_LBUTTONDBLCLK, con.WM_LBUTTONUP]
 
 
 class TestTypeText:

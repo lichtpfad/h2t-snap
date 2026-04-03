@@ -41,7 +41,7 @@ public struct Capturer {
         } else {
             try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
             let formatter = DateFormatter()
-            formatter.dateFormat = "yyyyMMdd_HHmmss"
+            formatter.dateFormat = "yyyyMMdd_HHmmss_SSS"
             let ts = formatter.string(from: Date())
             path = tempDir.appendingPathComponent("snap_\(ts).png")
         }
