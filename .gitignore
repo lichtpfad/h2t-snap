@@ -10,3 +10,6 @@ build/
 .build/
 .swiftpm/
 Package.resolved
+
+# Documentation artifacts (ephemeral)
+docs/.artifacts/
