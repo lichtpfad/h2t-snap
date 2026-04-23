@@ -1,3 +1,9 @@
+---
+title: "h2t-snap macOS Implementation Plan"
+status: "draft"
+date: "2026-03-30"
+milestone: ""
+---
 # h2t-snap macOS Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

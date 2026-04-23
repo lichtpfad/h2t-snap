@@ -1,3 +1,10 @@
+---
+title: "h2t-snap macOS — Native Swift Implementation"
+status: "draft"
+owner: "Stanislav Glazov"
+date: "2026-03-28"
+milestone: ""
+---
 # h2t-snap macOS — Native Swift Implementation
 
 **Date:** 2026-03-28
