@@ -1,6 +1,6 @@
 [project]
 name = "h2t-snap"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Standalone screenshot & interact utility for AI agents"
 requires-python = ">=3.10"
 dependencies = [
@@ -15,6 +15,12 @@ build = ["pyinstaller>=6.0"]
 
 [project.scripts]
 h2t-snap = "snap.__main__:main"
+
+[tool.setuptools]
+packages = ["snap"]
+
+[tool.setuptools.dynamic]
+version = {attr = "snap.__version__"}
 
 [tool.ruff]
 line-length = 100
