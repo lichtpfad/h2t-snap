@@ -4,7 +4,7 @@
 
 ## Quick Context
 - **Type:** CLI tool / library
-- **Status:** v0.2.0 — stable, dual-platform
+- **Status:** v0.2.1 — stable, dual-platform
 - **Ecosystem:** h2t platform — serves h2t-ai, development-workflow
 - **Repos:** `C:/dev/h2t-snap` (Windows), `Sources/h2t-snap/` (macOS Swift)
 
