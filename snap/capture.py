@@ -31,6 +31,12 @@ def capture_window(hwnd: int, foreground: bool = False) -> Image.Image:
         foreground: If False (default), use PrintWindow API (background capture).
                     If True, use mss screen region (faster, needs visible window).
     """
+    if win32gui.IsIconic(hwnd):
+        print(
+            "Error: window is minimized, nothing to capture. Run: h2t-snap restore",
+            file=sys.stderr,
+        )
+        sys.exit(2)
     if foreground:
         return _grab_screen_region(hwnd)
     return _grab_printwindow(hwnd)
