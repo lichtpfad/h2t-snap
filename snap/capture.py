@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ctypes
 import sys
 import tempfile
 from datetime import datetime
@@ -24,7 +23,9 @@ TEMP_DIR = Path(tempfile.gettempdir()) / "h2t-snap"
 
 
 def capture_window(hwnd: int, foreground: bool = False) -> Image.Image:
-    """Capture a window screenshot.
+    """Capture the client area of a window (no frame, no title bar).
+
+    Image pixels are the coordinates that click and the other input commands use.
 
     Args:
         hwnd: Window handle.
@@ -36,19 +37,18 @@ def capture_window(hwnd: int, foreground: bool = False) -> Image.Image:
     return _grab_printwindow(hwnd)
 
 
+def _client_size(hwnd: int) -> tuple[int, int]:
+    """Return (width, height) of the client area. Exits with code 2 if it is empty."""
+    _, _, w, h = win32gui.GetClientRect(hwnd)
+    if w <= 0 or h <= 0:
+        print("Error: window has zero size (is it minimized?)", file=sys.stderr)
+        sys.exit(2)
+    return w, h
+
+
 def _grab_printwindow(hwnd: int) -> Image.Image:
     """Capture via PrintWindow API — works for background windows."""
-    rect = win32gui.GetClientRect(hwnd)
-    w = rect[2] - rect[0]
-    h = rect[3] - rect[1]
-
-    if w <= 0 or h <= 0:
-        rect = win32gui.GetWindowRect(hwnd)
-        w = rect[2] - rect[0]
-        h = rect[3] - rect[1]
-        if w <= 0 or h <= 0:
-            print("Error: window has zero size", file=sys.stderr)
-            sys.exit(2)
+    w, h = _client_size(hwnd)
 
     hwnd_dc = win32gui.GetWindowDC(hwnd)
     mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
@@ -58,8 +58,8 @@ def _grab_printwindow(hwnd: int) -> Image.Image:
     save_dc.SelectObject(bitmap)
 
     try:
-        # PW_RENDERFULLCONTENT = 2
-        windll.user32.PrintWindow(hwnd, save_dc.GetSafeHdc(), 2)
+        # PW_CLIENTONLY = 1, PW_RENDERFULLCONTENT = 2
+        windll.user32.PrintWindow(hwnd, save_dc.GetSafeHdc(), 1 | 2)
 
         bmp_info = bitmap.GetInfo()
         bmp_bits = bitmap.GetBitmapBits(True)
@@ -82,29 +82,11 @@ def _grab_printwindow(hwnd: int) -> Image.Image:
     return img
 
 
-def _get_true_rect(hwnd: int) -> tuple[int, int, int, int]:
-    """Get window rect excluding DWM shadow (Windows 10/11)."""
-    import ctypes.wintypes as wt
-
-    rect = wt.RECT()
-    hr = ctypes.windll.dwmapi.DwmGetWindowAttribute(
-        hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect)
-    )
-    if hr == 0:
-        return (rect.left, rect.top, rect.right, rect.bottom)
-    r = win32gui.GetWindowRect(hwnd)
-    return (r[0], r[1], r[2], r[3])
-
-
 def _grab_screen_region(hwnd: int) -> Image.Image:
     """Capture screen region where window is (fast, needs visible window)."""
-    left, top, right, bottom = _get_true_rect(hwnd)
-    monitor = {
-        "left": left,
-        "top": top,
-        "width": right - left,
-        "height": bottom - top,
-    }
+    w, h = _client_size(hwnd)
+    left, top = win32gui.ClientToScreen(hwnd, (0, 0))
+    monitor = {"left": left, "top": top, "width": w, "height": h}
     with mss.mss() as sct:
         shot = sct.grab(monitor)
         return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
