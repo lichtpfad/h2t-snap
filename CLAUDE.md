@@ -38,6 +38,7 @@ h2t-snap capture --hwnd 12345 --json             # screenshot by HWND (Windows)
 h2t-snap capture --window-title "App" --json     # screenshot by title (macOS)
 h2t-snap click --hwnd 12345 --x 450 --y 320     # click
 h2t-snap type --hwnd 12345 --x 450 --y 320 --text "hello"
+h2t-snap drag --hwnd 12345 --from 120,840 --to 510,600   # real cursor, Windows only (macOS: #12)
 h2t-snap capture --dry-run --safe-zone           # safety flags, both platforms
 ```
 
