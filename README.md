@@ -195,6 +195,7 @@ h2t-snap rclick  --title "App" --x 450 --y 320          # right click
 h2t-snap mclick  --title "App" --x 450 --y 320          # middle click
 h2t-snap type    --title "App" --x 450 --y 320 --text "hello"  # type text
 h2t-snap hover   --title "App" --x 450 --y 320          # hover
+h2t-snap drag    --title "App" --from 120,840 --to 510,600  # left drag (Windows only so far)
 ```
 
 Modifier keys: `--ctrl`, `--shift` (combinable with any click).
@@ -202,8 +203,10 @@ Modifier keys: `--ctrl`, `--shift` (combinable with any click).
 Coordinates are always **window-relative** — pass `--x` and `--y` as pixel offsets from the window's top-left corner. h2t-snap converts to screen coordinates internally.
 
 **Background behavior:**
-- Windows: click, hover, and mouse buttons work in background (window can be behind others). Type brings the window to foreground.
+- Windows: click, hover, and mouse buttons work in background (window can be behind others). Type brings the window to foreground. Drag does too, and it moves the real cursor, then puts it back.
 - macOS: CGEvent always moves the real cursor. All interact commands bring the window to foreground.
+
+`drag` takes `--steps` (moves between press and release, default 20) and `--hold-ms` (pause after the press, default 100). With `--safe-zone`, both points must be inside the zone. Both points must be inside the window and not covered by another one. If another window comes to the front during the drag, the drag stops and the button is released. Both cases exit with code 3.
 
 #### Safety flags
 
