@@ -49,6 +49,7 @@ def desktop(monkeypatch):
     con.KEYEVENTF_KEYUP, con.VK_CONTROL, con.VK_SHIFT = KEY_UP, 0x11, 0x10
     gui.IsWindow.return_value = True
     gui.WindowFromPoint.return_value = HWND
+    gui.GetForegroundWindow.return_value = HWND
     gui.GetAncestor.side_effect = lambda h, _: h
     gui.ClientToScreen.side_effect = lambda _, p: (p[0] + ORIGIN[0], p[1] + ORIGIN[1])
     gui.GetCursorPos.side_effect = lambda: d.pos
@@ -133,6 +134,51 @@ class TestDrag:
             drag(HWND, 10, 20, 110, 70)
         assert exc.value.code == 3
         assert desktop.log == []
+
+    def test_refuses_when_end_point_is_covered(self, desktop):
+        """A drop there would land in another app."""
+        from snap.interact import drag
+        end = (110 + ORIGIN[0], 70 + ORIGIN[1])
+        desktop.gui.WindowFromPoint.side_effect = lambda p: 999 if p == end else HWND
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70)
+        assert exc.value.code == 3
+        assert desktop.log == []
+
+    def test_does_not_press_when_window_is_not_in_front(self, desktop):
+        from snap.interact import drag
+        desktop.gui.GetForegroundWindow.return_value = 999
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70, ctrl=True)
+        assert exc.value.code == 3
+        assert {k for k, _ in desktop.log} == {"move"}
+        assert desktop.pos == (5, 5)
+
+    def test_stops_and_releases_when_another_window_comes_to_front(self, desktop):
+        from snap.interact import drag
+        moves = lambda: [k for k, _ in desktop.log].count("move")  # noqa: E731
+        desktop.gui.GetForegroundWindow.side_effect = lambda: 999 if moves() >= 4 else HWND
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70, steps=20, shift=True)
+        assert exc.value.code == 3
+        kinds = [k for k, _ in desktop.log]
+        assert kinds == ["move", "keydown", "down", "move", "move", "move",
+                         "up", "keyup", "move"]
+        assert desktop.pos == (5, 5)
+
+    def test_keys_and_cursor_are_restored_when_button_release_fails(self, desktop):
+        from snap.interact import drag
+
+        def failing(flag, *_):
+            if flag == UP:
+                raise RuntimeError("boom")
+            desktop.mouse_event(flag)
+
+        sys.modules["win32api"].mouse_event.side_effect = failing
+        with pytest.raises(RuntimeError):
+            drag(HWND, 10, 20, 110, 70, ctrl=True)
+        assert "keyup" in [k for k, _ in desktop.log]
+        assert desktop.pos == (5, 5)
 
 
 class TestDragCli:

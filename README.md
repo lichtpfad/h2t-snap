@@ -206,7 +206,7 @@ Coordinates are always **window-relative** — pass `--x` and `--y` as pixel off
 - Windows: click, hover, and mouse buttons work in background (window can be behind others). Type brings the window to foreground. Drag does too, and it moves the real cursor, then puts it back.
 - macOS: CGEvent always moves the real cursor. All interact commands bring the window to foreground.
 
-`drag` takes `--steps` (moves between press and release, default 20) and `--hold-ms` (pause after the press, default 100). With `--safe-zone`, both points must be inside the zone. It exits with code 3 if another window covers the start point.
+`drag` takes `--steps` (moves between press and release, default 20) and `--hold-ms` (pause after the press, default 100). With `--safe-zone`, both points must be inside the zone. Both points must be inside the window and not covered by another one. If another window comes to the front during the drag, the drag stops and the button is released. Both cases exit with code 3.
 
 #### Safety flags
 
