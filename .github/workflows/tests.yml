@@ -1,0 +1,31 @@
+# Runs the tests of both platforms on every pull request and on every push to master.
+# Swift tests need XCTest, which ships with Xcode only: the macOS runner has it.
+# Python tests import pywin32, so they run on Windows only.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  swift:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - run: swift test
+
+  python:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[dev]"
+      - run: python -m pytest Tests
