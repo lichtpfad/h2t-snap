@@ -140,7 +140,11 @@ def drag(
     whatever is on the screen, so the window is checked before and during the drag.
     """
     _check_hwnd(hwnd)
-    win32gui.SetForegroundWindow(hwnd)
+    try:
+        win32gui.SetForegroundWindow(hwnd)
+    except win32gui.error as e:
+        print(f"Error: cannot bring the window to the front: {e}", file=sys.stderr)
+        sys.exit(3)
     time.sleep(0.2)
     for x, y in ((x1, y1), (x2, y2)):
         if not _is_window(win32gui.WindowFromPoint(win32gui.ClientToScreen(hwnd, (x, y))), hwnd):
@@ -158,7 +162,9 @@ def drag(
             for vk in keys:
                 win32api.keybd_event(vk, 0, 0, 0)
             win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0)
-            time.sleep(hold_ms / 1000)
+            for waited in range(0, hold_ms, 20):
+                _check_in_front(hwnd)
+                time.sleep(min(20, hold_ms - waited) / 1000)
             done_x = done_y = 0
             for i in range(1, steps + 1):
                 _check_in_front(hwnd)

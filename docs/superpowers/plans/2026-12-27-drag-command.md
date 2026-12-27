@@ -16,7 +16,7 @@ Contract and reason: issue #12. `--safe-zone` keeps the format of the other comm
 
 ## Steps
 
-- [x] Windows command and tests -> verify: `python -m pytest Tests`, 69 passed.
+- [x] Windows command and tests -> verify: `python -m pytest Tests`, 72 passed.
 - [x] Windows live in Bitwig -> verify by screenshots: volume -6.0 -> -11.5 dB, `Filter` dropped from the browser on a track, `LFO -> Freq` at 23.40.
 - [x] Window checks (owner's request): both points must be in the window, and the drag stops if another window comes to the front -> verify live: exit 3 in both cases, stopped after 0.06 s, nothing stays pressed.
 - [ ] Mac code and tests (#19) -> verify: `swift build`, `swift test`.

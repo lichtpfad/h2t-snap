@@ -50,6 +50,7 @@ def desktop(monkeypatch):
     gui.IsWindow.return_value = True
     gui.WindowFromPoint.return_value = HWND
     gui.GetForegroundWindow.return_value = HWND
+    gui.error = type("error", (Exception,), {})
     gui.GetAncestor.side_effect = lambda h, _: h
     gui.ClientToScreen.side_effect = lambda _, p: (p[0] + ORIGIN[0], p[1] + ORIGIN[1])
     gui.GetCursorPos.side_effect = lambda: d.pos
@@ -165,6 +166,33 @@ class TestDrag:
         assert kinds == ["move", "keydown", "down", "move", "move", "move",
                          "up", "keyup", "move"]
         assert desktop.pos == (5, 5)
+
+    def test_stops_during_the_hold_when_another_window_comes_to_front(self, desktop, monkeypatch):
+        from snap.interact import drag
+        slept = []
+        monkeypatch.setattr("time.sleep", slept.append)
+        desktop.gui.GetForegroundWindow.side_effect = (
+            lambda: 999 if desktop.pressed_at and len(slept) >= 5 else HWND)
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70, hold_ms=60_000)
+        assert exc.value.code == 3
+        assert [k for k, _ in desktop.log] == ["move", "down", "up", "move"]
+        assert sum(slept) < 1
+
+    def test_hold_lasts_as_long_as_asked(self, desktop, monkeypatch):
+        from snap.interact import drag
+        slept = []
+        monkeypatch.setattr("time.sleep", lambda s: slept.append(s) if desktop.pressed_at else None)
+        drag(HWND, 10, 20, 110, 70, steps=1, hold_ms=250)
+        assert sum(slept) == pytest.approx(0.250 + 0.02)
+
+    def test_refuses_when_window_cannot_come_to_front(self, desktop):
+        from snap.interact import drag
+        desktop.gui.SetForegroundWindow.side_effect = desktop.gui.error("denied")
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70)
+        assert exc.value.code == 3
+        assert desktop.log == []
 
     def test_keys_and_cursor_are_restored_when_button_release_fails(self, desktop):
         from snap.interact import drag
