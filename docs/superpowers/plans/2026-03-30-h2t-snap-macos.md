@@ -146,7 +146,7 @@ final class TypesTests: XCTestCase {
 
 - [ ] **Step 6: Build and test to verify scaffolding**
 
-Run: `cd /Users/stanislav_glazov/Projects/h2t-snap && swift build 2>&1`
+Run: `cd <checkout> && swift build 2>&1`
 Expected: BUILD SUCCEEDED (downloads swift-argument-parser, compiles)
 
 Run: `swift test 2>&1`
