@@ -16,6 +16,7 @@ struct H2TSnap: AsyncParsableCommand {
             MClickCommand.self,
             TypeCommand.self,
             HoverCommand.self,
+            DragCommand.self,
         ]
     )
 }

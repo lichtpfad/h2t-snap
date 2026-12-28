@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -69,5 +70,58 @@ public struct WindowManager {
             throw SnapError.windowNotFound("window_id=\(windowID)")
         }
         return win
+    }
+
+    // MARK: - Drag checks
+
+    private static func onScreen() -> [[String: Any]] {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                   kCGNullWindowID) as? [[String: Any]] ?? []
+    }
+
+    private static func bounds(_ info: [String: Any]) -> CGRect {
+        var rect = CGRect.zero
+        if let dict = info[kCGWindowBounds as String] as? [String: Any] {
+            CGRectMakeWithDictionaryRepresentation(dict as CFDictionary, &rect)
+        }
+        return rect
+    }
+
+    /// Process id of the app that owns the window.
+    public static func ownerPID(windowID: UInt32) throws -> pid_t {
+        guard let info = onScreen().first(where: { $0[kCGWindowNumber as String] as? CGWindowID == windowID }),
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t else {
+            throw SnapError.windowNotFound("window_id=\(windowID)")
+        }
+        return pid
+    }
+
+    /// The topmost visible window at a screen point, on any layer: a window that stays
+    /// on top covers the point too. Nil if nothing is there.
+    public static func windowAt(_ point: CGPoint) -> (id: CGWindowID, name: String)? {
+        for info in onScreen() {
+            let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
+            guard alpha > 0, bounds(info).contains(point),
+                  let id = info[kCGWindowNumber as String] as? CGWindowID else { continue }
+            let owner = info[kCGWindowOwnerName as String] as? String ?? "?"
+            let title = info[kCGWindowName as String] as? String ?? ""
+            return (id, title.isEmpty ? owner : "\(owner) — \(title)")
+        }
+        return nil
+    }
+
+    /// Process id of the app whose normal window is in front.
+    public static func frontPID() -> pid_t? {
+        onScreen().first(where: { $0[kCGWindowLayer as String] as? Int == 0 })?[kCGWindowOwnerPID as String] as? pid_t
+    }
+
+    /// Bring the app to the front through Accessibility. A background process may be
+    /// refused by NSRunningApplication.activate() on macOS 14 and later.
+    public static func bringToFront(pid: pid_t) throws {
+        let app = AXUIElementCreateApplication(pid)
+        let err = AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        if err != .success {
+            throw SnapError.interactFailed("cannot bring the window to the front (AXError \(err.rawValue))")
+        }
     }
 }
