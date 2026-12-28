@@ -3,8 +3,11 @@ import XCTest
 
 final class WindowManagerTests: XCTestCase {
 
-    func testListReturnsWindows() {
+    func testListReturnsWindows() throws {
         let windows = WindowManager.list()
+        // GitHub's macOS runners have no desktop session, so no windows are listed there.
+        try XCTSkipIf(windows.isEmpty && ProcessInfo.processInfo.environment["CI"] != nil,
+                      "No windows on a CI runner")
         XCTAssertFalse(windows.isEmpty, "Expected at least one visible window")
     }
 
