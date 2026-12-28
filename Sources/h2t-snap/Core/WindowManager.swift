@@ -99,13 +99,19 @@ public struct WindowManager {
     /// The topmost visible window at a screen point, on any layer: a window that stays
     /// on top covers the point too. Nil if nothing is there.
     public static func windowAt(_ point: CGPoint) -> (id: CGWindowID, name: String)? {
+        // Skipped: the cursor, listed as a small window on the cursor layer, and the Dock,
+        // which keeps a transparent window over the whole screen. A visible Dock over the
+        // point is therefore not caught.
+        let cursorLayer = Int(CGWindowLevelForKey(.cursorWindow))
         for info in onScreen() {
             let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
-            guard alpha > 0, bounds(info).contains(point),
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            let owner = info[kCGWindowOwnerName as String] as? String
+            guard alpha > 0, layer < cursorLayer, owner != "Dock", bounds(info).contains(point),
                   let id = info[kCGWindowNumber as String] as? CGWindowID else { continue }
-            let owner = info[kCGWindowOwnerName as String] as? String ?? "?"
+            let name = owner ?? "?"
             let title = info[kCGWindowName as String] as? String ?? ""
-            return (id, title.isEmpty ? owner : "\(owner) — \(title)")
+            return (id, title.isEmpty ? name : "\(name) — \(title)")
         }
         return nil
     }
