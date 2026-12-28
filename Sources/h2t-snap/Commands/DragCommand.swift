@@ -103,7 +103,8 @@ struct DragCommand: ParsableCommand {
             }
             try Interactor.drag(from: from, to: to, steps: steps, holdMs: holdMs,
                                 ctrl: ctrl, shift: shift) {
-                if WindowManager.frontPID() != pid {
+                // The window, not the app: a second window of the same app must stop the drag too.
+                if WindowManager.frontWindowID() != win.windowID {
                     throw SnapError.interactFailed("another window is in front, drag stopped")
                 }
             }

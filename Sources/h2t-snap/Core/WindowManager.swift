@@ -110,9 +110,9 @@ public struct WindowManager {
         return nil
     }
 
-    /// Process id of the app whose normal window is in front.
-    public static func frontPID() -> pid_t? {
-        onScreen().first(where: { $0[kCGWindowLayer as String] as? Int == 0 })?[kCGWindowOwnerPID as String] as? pid_t
+    /// Id of the normal window in front.
+    public static func frontWindowID() -> CGWindowID? {
+        onScreen().first(where: { $0[kCGWindowLayer as String] as? Int == 0 })?[kCGWindowNumber as String] as? CGWindowID
     }
 
     /// Bring the app to the front through Accessibility. A background process may be
