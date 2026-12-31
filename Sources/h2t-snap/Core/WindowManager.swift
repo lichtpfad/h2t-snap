@@ -20,7 +20,7 @@ public struct WindowManager {
             }
             let windowName = info[kCGWindowName as String] as? String ?? ""
             let layer = info[kCGWindowLayer as String] as? Int ?? 0
-            if layer != 0 { continue }
+            if !isAppLayer(layer) { continue }
 
             var bounds = CGRect.zero
             if let boundsDict = info[kCGWindowBounds as String] as? [String: Any] {
@@ -51,6 +51,13 @@ public struct WindowManager {
                 }
         }
         return results
+    }
+
+    /// App windows sit below the Dock: normal (0), floating panels such as the TouchDesigner
+    /// Textport (3), modal panels (8) and utility windows (19). The Dock, the menu bar, menu bar
+    /// items and the cursor sit at the Dock level or above; desktop widgets sit below 0.
+    static func isAppLayer(_ layer: Int) -> Bool {
+        layer >= 0 && layer < Int(CGWindowLevelForKey(.dockWindow))
     }
 
     public static func find(title: String) throws -> WindowInfo {
