@@ -202,7 +202,7 @@ Modifier keys: `--ctrl`, `--shift`, `--alt` (Option on macOS), `--cmd` (Command 
 - On Windows, a click with `--alt` or `--cmd` needs `--foreground`: a background click cannot carry these keys. Without it the command clicks nothing and exits with code 3. `drag` does not need it.
 - `--foreground` on a click (Windows only so far, macOS: #30) brings the window to the front and uses the real mouse, then puts the cursor back. **Agents: ask the user before you add it**, it takes over their mouse. It also helps with apps that ignore background clicks.
 - On macOS, Ctrl with a press is a right click: `click --ctrl` and `drag --ctrl` open the app's context menu.
-- To copy a Bitwig launcher clip by dragging: `drag --ctrl` on Windows, `drag --alt` on macOS. On macOS `drag --cmd` makes a copy that shares its content with the original.
+- To copy a Bitwig launcher clip by dragging: `drag --ctrl` on Windows, `drag --alt` on macOS. A copy that shares its content with the original: `drag --alt` on Windows, `drag --cmd` on macOS. On Windows `drag --cmd` just moves the clip.
 
 Coordinates are always **window-relative**. h2t-snap converts to screen coordinates internally.
 - Windows: `0,0` is the top-left corner of the window's content, below the title bar. A `capture` image shows the same area, so a pixel in the image is the coordinate to click.
