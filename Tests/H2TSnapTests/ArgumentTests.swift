@@ -35,6 +35,9 @@ final class ArgumentTests: XCTestCase {
         XCTAssertThrowsError(try ClickCommand.parseAsRoot(["--window-id", "1", "--x", "1", "--y", "-\(coordinateLimit + 1)"]))
         XCTAssertNoThrow(try ClickCommand.parseAsRoot(["--window-id", "1", "--x", "\(coordinateLimit)", "--y", "1"]))
         XCTAssertNil(parsePoint("\(huge),1"))
+        // abs(Int.min) would trap: the smallest Int must be refused, not crash.
+        XCTAssertFalse(isAcceptedCoordinate(Int.min))
+        XCTAssertNil(parsePoint("\(Int.min),1"))
         XCTAssertNotNil(parsePoint("\(coordinateLimit),-\(coordinateLimit)"))
     }
 

@@ -67,7 +67,7 @@ func parseSafeZone(_ value: String) throws -> (Int, Int, Int, Int) {
 /// adding the window position cannot overflow (a huge --x used to crash).
 let coordinateLimit = 100_000
 
-func isAcceptedCoordinate(_ value: Int) -> Bool { abs(value) <= coordinateLimit }
+func isAcceptedCoordinate(_ value: Int) -> Bool { (-coordinateLimit...coordinateLimit).contains(value) }
 
 /// A command without a window is a usage error (exit 64), as Windows gives its usage code 2.
 func requireWindow(windowId: UInt32?, title: String?) throws {
