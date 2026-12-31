@@ -95,7 +95,7 @@ struct DragCommand: ParsableCommand {
             try Permissions.requireAccessibility()
 
             let pid = try WindowManager.ownerPID(windowID: win.windowID)
-            try WindowManager.bringToFront(pid: pid)
+            try WindowManager.bringToFront(pid: pid, rect: win.rect)
             usleep(200_000)
             // The window may have moved when it came to the front: read its place again.
             let rect = try WindowManager.find(windowID: win.windowID).rect

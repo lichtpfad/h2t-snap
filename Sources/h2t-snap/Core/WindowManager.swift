@@ -121,13 +121,30 @@ public struct WindowManager {
         onScreen().first(where: { $0[kCGWindowLayer as String] as? Int == 0 })?[kCGWindowNumber as String] as? CGWindowID
     }
 
-    /// Bring the app to the front through Accessibility. A background process may be
-    /// refused by NSRunningApplication.activate() on macOS 14 and later.
-    public static func bringToFront(pid: pid_t) throws {
+    /// Bring the window to the front through Accessibility: the app, then the window itself,
+    /// found by its place on screen. Raising only the app brings its main window, which may be
+    /// another one. A background process may be refused by NSRunningApplication.activate()
+    /// on macOS 14 and later.
+    public static func bringToFront(pid: pid_t, rect: [Int]) throws {
         let app = AXUIElementCreateApplication(pid)
         let err = AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         if err != .success {
             throw SnapError.interactFailed("cannot bring the window to the front (AXError \(err.rawValue))")
+        }
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+        for window in (value as? [AXUIElement]) ?? [] {
+            var pos: CFTypeRef?, size: CFTypeRef?
+            var p = CGPoint.zero, s = CGSize.zero
+            guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &pos) == .success,
+                  AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &size) == .success,
+                  AXValueGetValue(pos as! AXValue, .cgPoint, &p),
+                  AXValueGetValue(size as! AXValue, .cgSize, &s) else { continue }
+            if [Int(p.x), Int(p.y), Int(s.width), Int(s.height)] == rect {
+                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+                AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+                return
+            }
         }
     }
 }
