@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from Tests.test_modifiers import ALT, CTRL, HWND, SHIFT, desktop, released, run_cli  # noqa: F401
+from .test_modifiers import ALT, CTRL, HWND, SHIFT, desktop, released, run_cli  # noqa: F401
 
 
 def ctrl_c():
