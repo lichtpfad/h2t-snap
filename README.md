@@ -96,8 +96,11 @@ Requires macOS 13 or later on Apple silicon. The release has a ready binary, `h2
 
 ```bash
 chmod +x h2t-snap-macos-arm64
+xattr -d com.apple.quarantine h2t-snap-macos-arm64  # only after a browser download
 cp h2t-snap-macos-arm64 /usr/local/bin/h2t-snap
 ```
+
+The binary is not notarized by Apple. macOS blocks a copy that a browser downloaded until you remove the quarantine mark with `xattr`. `gh release download` and `curl` give a file without this mark.
 
 Or build from source:
 
@@ -190,7 +193,7 @@ h2t-snap capture --title "App" --json      # JSON metadata
 h2t-snap capture --title "App" --ttl 0     # disable auto-cleanup
 ```
 
-Default folder: `h2t-snap` in the user's temporary folder (`%TEMP%` on Windows, `$TMPDIR` on macOS).
+Default folder: `h2t-snap` in the user's temporary folder (`%TEMP%` on Windows, `/var/folders/.../T/` on macOS).
 
 **Screenshots may show private data.** Each `capture` deletes `snap_*.png` files older than 30 minutes from the default folder. Nothing deletes them if `capture` does not run again. Files saved with `-o` in another folder are never deleted. `-o` overwrites an existing file.
 
@@ -294,6 +297,7 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 - `type` stops if the click opens a field in a window of its own, such as a popover, or if the click moves the window.
 - A visible Dock over the point is not noticed by clicks, `type` and `drag`.
 - `hover` does not check what is at the point.
+- Several `capture` runs at the same moment may fail with exit code 2 ([#73](https://github.com/lichtpfad/h2t-snap/issues/73)). Run them one after another.
 - `restore` gives the focus back to the previous app, but not to the previous window of the same app.
 
 ## Comparison
