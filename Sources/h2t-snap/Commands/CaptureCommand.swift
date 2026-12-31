@@ -29,6 +29,13 @@ struct CaptureCommand: AsyncParsableCommand {
     @Option(name: .long, help: "TTL in minutes (0=off)")
     var ttl: Int = 30
 
+    func validate() throws {
+        // A window and --screen together used to capture the whole screen: more than was asked.
+        if screen && (windowId != nil || title != nil) {
+            throw ValidationError("--screen captures the whole screen: give it without --window-id and --title")
+        }
+    }
+
     func run() async throws {
         do {
             try Permissions.requireScreenRecording()

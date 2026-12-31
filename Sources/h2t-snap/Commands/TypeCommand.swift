@@ -11,6 +11,10 @@ struct TypeCommand: ParsableCommand {
     @Option(name: .long, help: "Text to type")
     var text: String
 
+    func validate() throws {
+        try options.refuseModifiers("type")
+    }
+
     func run() throws {
         do {
             try Permissions.requireAccessibility()

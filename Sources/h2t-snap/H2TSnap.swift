@@ -52,14 +52,22 @@ extension ExitCode {
     }
 }
 
-/// Parse "x1,y1,x2,y2" into (x1, y1, x2, y2) rect.
+/// Parse "x1,y1,x2,y2" into (x1, y1, x2, y2) rect. A part that is not a number is refused,
+/// not dropped: `0,0,x,800,600` used to be read as `0,0,800,600`.
 func parseSafeZone(_ value: String) throws -> (Int, Int, Int, Int) {
-    let parts = value.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-    guard parts.count == 4 else {
-        throw SnapError.interactFailed("--safe-zone must be x1,y1,x2,y2 (got: \(value))")
+    let parts = value.split(separator: ",", omittingEmptySubsequences: false)
+        .map { Int($0.trimmingCharacters(in: .whitespaces)) }
+    guard parts.count == 4, let x1 = parts[0], let y1 = parts[1], let x2 = parts[2], let y2 = parts[3] else {
+        throw SnapError.interactFailed("--safe-zone must be four integers x1,y1,x2,y2 (got: \(value))")
     }
-    return (parts[0], parts[1], parts[2], parts[3])
+    return (x1, y1, x2, y2)
 }
+
+/// Largest window-relative coordinate accepted. Far beyond any screen, and small enough that
+/// adding the window position cannot overflow (a huge --x used to crash).
+let coordinateLimit = 100_000
+
+func isAcceptedCoordinate(_ value: Int) -> Bool { abs(value) <= coordinateLimit }
 
 /// Validate that (x, y) is within the safe zone. Coordinates are window-relative.
 func validateSafeZone(_ zone: String?, x: Int, y: Int) throws {
