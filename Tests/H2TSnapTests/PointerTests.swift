@@ -30,6 +30,9 @@ final class FakePointer: PointerIO {
         return true
     }
     func warp(_ point: CGPoint) { position = point }
+    private(set) var safePlace: CGPoint?
+    private(set) var home: CGPoint?
+    func noteForStop(home: CGPoint?, safePlace: CGPoint?) { self.home = home; self.safePlace = safePlace }
     func sleep(ms: Int) { log.append("sleep \(ms)") }
     func releaseKeys() { log.append("keys up") }
     private(set) var typed = ""
@@ -187,6 +190,18 @@ final class PointerTests: XCTestCase {
                                                  target: target, io: fake, inFront: { throw NotInFront() }))
         XCTAssertEqual(fake.presses, 0)
         XCTAssertEqual(fake.log.last(where: { $0 == "keys up" }), "keys up")
+    }
+
+    func testDragNotesTheLastSafePlaceForAStopBySignal() throws {
+        // A signal ends the process without defer; the handler releases at the noted place.
+        let fake = FakePointer(at: CGPoint(x: 7, y: 8), windowAt: screen())
+        var noted: [CGPoint] = []
+        fake.afterPost = { f in if f.count(.leftMouseDragged) == 5, let p = f.safePlace { noted.append(p) } }
+        try drag(fake)
+        let place = try XCTUnwrap(noted.first)
+        XCTAssertTrue(target.frame.contains(place))
+        XCTAssertNil(fake.safePlace, "cleared after the drag")
+        XCTAssertNil(fake.home)
     }
 
     func testTypeSendsItsKeysThroughThePointer() throws {

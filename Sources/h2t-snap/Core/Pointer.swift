@@ -29,6 +29,9 @@ public protocol PointerIO {
     func releaseKeys()
     /// Posts one key event that types `text`; false if the event could not be created.
     func postKey(_ text: [UniChar], down: Bool) -> Bool
+    /// Notes where a stop by a signal puts things: the cursor back home, a held button
+    /// released at the last place over the target's app. Nil clears.
+    func noteForStop(home: CGPoint?, safePlace: CGPoint?)
 }
 
 public struct SystemPointer: PointerIO {
@@ -67,6 +70,10 @@ public struct SystemPointer: PointerIO {
         HeldInput.releasingKeys { HeldInput.postNoKeys() }
     }
 
+    public func noteForStop(home: CGPoint?, safePlace: CGPoint?) {
+        HeldInput.note(home: home, safePlace: safePlace)
+    }
+
     public func postKey(_ text: [UniChar], down: Bool) -> Bool {
         HeldInput.postingKey(down: down) {
             guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { return false }
@@ -87,6 +94,8 @@ enum HeldInput {
     private static var key = false
     private static var flags = false
     private static var stopping = false
+    private static var home: CGPoint?
+    private static var safePlace: CGPoint?
     private static var sources: [DispatchSourceSignal] = []
 
     private static let armed: Void = {
@@ -104,11 +113,27 @@ enum HeldInput {
 
     static func arm() { _ = armed }
 
+    /// Takes the lock. After a stop the caller waits here until the handler ends the process:
+    /// it must neither post again nor end the process itself with another exit code.
+    private static func enter() {
+        lock.lock()
+        if stopping {
+            lock.unlock()
+            while true { sleep(60) }
+        }
+    }
+
+    static func note(home: CGPoint?, safePlace: CGPoint?) {
+        enter(); defer { lock.unlock() }
+        self.home = home
+        self.safePlace = safePlace
+    }
+
     /// Posts a mouse event and notes what it holds down. After a stop nothing is posted.
     static func posting(_ type: CGEventType, button: CGMouseButton, modifiers: CGEventFlags,
                         _ send: () -> Bool) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard !stopping, send() else { return false }
+        enter(); defer { lock.unlock() }
+        guard send() else { return false }
         switch type {
         case .leftMouseDown: buttons[.left] = .leftMouseUp
         case .rightMouseDown: buttons[.right] = .rightMouseUp
@@ -121,28 +146,34 @@ enum HeldInput {
     }
 
     static func postingKey(down: Bool, _ send: () -> Bool) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard !stopping, send() else { return false }
+        enter(); defer { lock.unlock() }
+        guard send() else { return false }
         key = down
         return true
     }
 
     static func releasingKeys(_ send: () -> Void) {
-        lock.lock(); defer { lock.unlock() }
-        guard !stopping else { return }
+        enter(); defer { lock.unlock() }
         send()
         flags = false
     }
 
     /// Releases what is held and blocks every later event. Same order as a normal end:
-    /// key, button, then the modifier flags after the app has handled the release.
+    /// key, button, then the modifier flags after the app has handled the release. A held
+    /// left button first goes back to the last place over the target's app, as a stopped drag
+    /// does: a release over another app could drop something into it.
     static func letGo() {
         lock.lock(); defer { lock.unlock() }
         stopping = true
-        let at = Interactor.cursorPosition()
         if key, let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) {
             e.post(tap: .cghidEventTap)
         }
+        if buttons[.left] != nil, let place = safePlace {
+            CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: place,
+                    mouseButton: .left)?.post(tap: .cghidEventTap)
+            usleep(20_000)
+        }
+        let at = Interactor.cursorPosition()
         for (button, up) in buttons {
             CGEvent(mouseEventSource: nil, mouseType: up, mouseCursorPosition: at, mouseButton: button)?
                 .post(tap: .cghidEventTap)
@@ -150,6 +181,10 @@ enum HeldInput {
         if flags {
             usleep(useconds_t(Interactor.keyReleaseDelayMs * 1000))
             postNoKeys()
+        }
+        if let home = home {
+            usleep(50_000)
+            CGWarpMouseCursorPosition(home)
         }
         buttons = [:]; key = false; flags = false
     }

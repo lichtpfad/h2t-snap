@@ -102,9 +102,11 @@ public struct Interactor {
                             inFront: () throws -> Void) throws {
         let log = ProcessInfo.processInfo.environment["H2T_SNAP_DRAG_LOG"] == "1"
         let cursor = io.cursor()
+        io.noteForStop(home: cursor, safePlace: nil)
         defer {
             io.sleep(ms: 50)
             io.warp(cursor)
+            io.noteForStop(home: nil, safePlace: nil)
         }
         // The first move already carries the modifiers: let them go on every exit, a stop
         // before the press included.
@@ -125,11 +127,13 @@ public struct Interactor {
             throw stop("another window is under the cursor")
         }
         var places = [start]
+        io.noteForStop(home: cursor, safePlace: start)
         func isSafe(_ p: CGPoint) -> Bool { io.window(at: p)?.pid == target.pid }
         func overApp() -> Bool {
             let p = io.cursor()
             guard isSafe(p) else { return false }
             places.append(p)
+            io.noteForStop(home: cursor, safePlace: p)
             return true
         }
 
