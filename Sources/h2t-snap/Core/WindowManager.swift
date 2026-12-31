@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -69,5 +70,81 @@ public struct WindowManager {
             throw SnapError.windowNotFound("window_id=\(windowID)")
         }
         return win
+    }
+
+    // MARK: - Drag checks
+
+    private static func onScreen() -> [[String: Any]] {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                   kCGNullWindowID) as? [[String: Any]] ?? []
+    }
+
+    private static func bounds(_ info: [String: Any]) -> CGRect {
+        var rect = CGRect.zero
+        if let dict = info[kCGWindowBounds as String] as? [String: Any] {
+            CGRectMakeWithDictionaryRepresentation(dict as CFDictionary, &rect)
+        }
+        return rect
+    }
+
+    /// Process id of the app that owns the window.
+    public static func ownerPID(windowID: UInt32) throws -> pid_t {
+        guard let info = onScreen().first(where: { $0[kCGWindowNumber as String] as? CGWindowID == windowID }),
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t else {
+            throw SnapError.windowNotFound("window_id=\(windowID)")
+        }
+        return pid
+    }
+
+    /// The topmost visible window at a screen point, on any layer: a window that stays
+    /// on top covers the point too. Nil if nothing is there.
+    public static func windowAt(_ point: CGPoint) -> (id: CGWindowID, name: String)? {
+        // Skipped: the cursor, listed as a small window on the cursor layer, and the Dock,
+        // which keeps a transparent window over the whole screen. A visible Dock over the
+        // point is therefore not caught.
+        let cursorLayer = Int(CGWindowLevelForKey(.cursorWindow))
+        for info in onScreen() {
+            let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            let owner = info[kCGWindowOwnerName as String] as? String
+            guard alpha > 0, layer < cursorLayer, owner != "Dock", bounds(info).contains(point),
+                  let id = info[kCGWindowNumber as String] as? CGWindowID else { continue }
+            let name = owner ?? "?"
+            let title = info[kCGWindowName as String] as? String ?? ""
+            return (id, title.isEmpty ? name : "\(name) — \(title)")
+        }
+        return nil
+    }
+
+    /// Id of the normal window in front.
+    public static func frontWindowID() -> CGWindowID? {
+        onScreen().first(where: { $0[kCGWindowLayer as String] as? Int == 0 })?[kCGWindowNumber as String] as? CGWindowID
+    }
+
+    /// Bring the window to the front through Accessibility: the app, then the window itself,
+    /// found by its place on screen. Raising only the app brings its main window, which may be
+    /// another one. A background process may be refused by NSRunningApplication.activate()
+    /// on macOS 14 and later.
+    public static func bringToFront(pid: pid_t, rect: [Int]) throws {
+        let app = AXUIElementCreateApplication(pid)
+        let err = AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        if err != .success {
+            throw SnapError.interactFailed("cannot bring the window to the front (AXError \(err.rawValue))")
+        }
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+        for window in (value as? [AXUIElement]) ?? [] {
+            var pos: CFTypeRef?, size: CFTypeRef?
+            var p = CGPoint.zero, s = CGSize.zero
+            guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &pos) == .success,
+                  AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &size) == .success,
+                  AXValueGetValue(pos as! AXValue, .cgPoint, &p),
+                  AXValueGetValue(size as! AXValue, .cgSize, &s) else { continue }
+            if [Int(p.x), Int(p.y), Int(s.width), Int(s.height)] == rect {
+                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+                AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+                return
+            }
+        }
     }
 }

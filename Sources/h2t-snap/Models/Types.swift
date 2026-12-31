@@ -57,6 +57,22 @@ public struct DryRunResult: Codable {
     }
 }
 
+public struct DragDryRunResult: Codable {
+    public let dryRun: Bool
+    public let action: String
+    public let from: [String: Int]
+    public let to: [String: Int]
+    public let steps: Int
+    public let window: String
+    public let windowId: UInt32
+
+    enum CodingKeys: String, CodingKey {
+        case dryRun = "dry_run"
+        case action, from, to, steps, window
+        case windowId = "window_id"
+    }
+}
+
 public enum SnapError: Error, CustomStringConvertible {
     case windowNotFound(String)
     case multipleWindowsMatched(String, [WindowInfo])
