@@ -39,9 +39,12 @@ public struct Restorer {
         guard let win = screenWindows(onScreenOnly: false).first(where: { $0.windowID == windowID }) else {
             throw notFound
         }
-        let candidates = targets().filter { $0.app.processIdentifier == win.pid }
-        if candidates.count == 1 { return candidates[0] }
-        let named = candidates.filter { $0.title == win.name }
+        // The window with the same frame; an untitled one too. Taking the app's only titled
+        // window restored another window when the id was of an untitled one (M16).
+        let candidates = targets(includingUntitled: true).filter { $0.app.processIdentifier == win.pid }
+        let framed = candidates.filter { frame(of: $0.element).map { WindowManager.isSameFrame($0, win.bounds) } ?? false }
+        if framed.count == 1 { return framed[0] }
+        let named = (framed.isEmpty ? candidates : framed).filter { !win.name.isEmpty && $0.title == win.name }
         guard named.count == 1 else { throw notFound }
         return named[0]
     }
@@ -86,12 +89,13 @@ public struct Restorer {
         )
     }
 
-    /// True if the window is what the user sees at its center.
+    /// True if the window is what the user sees at its center: the front window there has
+    /// its app and its frame, so another window of the same app on top counts as covering.
     static func isOnTop(_ target: Target) -> Bool {
         guard let frame = frame(of: target.element) else { return false }
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        return frontWindow(at: center, in: screenWindows(onScreenOnly: true))?.pid
-            == target.app.processIdentifier
+        guard let front = frontWindow(at: center, in: screenWindows(onScreenOnly: true)) else { return false }
+        return front.pid == target.app.processIdentifier && WindowManager.isSameFrame(front.bounds, frame)
     }
 
     /// `windows` must be ordered front to back, as CGWindowList returns them.
@@ -116,7 +120,7 @@ public struct Restorer {
 
     // MARK: - System access
 
-    private static func targets() -> [Target] {
+    private static func targets(includingUntitled: Bool = false) -> [Target] {
         var result: [Target] = []
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
             let element = AXUIElementCreateApplication(app.processIdentifier)
@@ -124,7 +128,7 @@ public struct Restorer {
             guard let windows = attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
             for window in windows {
                 let title = attribute(window, kAXTitleAttribute) as? String ?? ""
-                if title.isEmpty { continue }
+                if title.isEmpty && !includingUntitled { continue }
                 result.append(Target(app: app, element: window, title: title))
             }
         }
@@ -156,7 +160,7 @@ public struct Restorer {
         return infoList.compactMap { info in
             guard let windowID = info[kCGWindowNumber as String] as? UInt32,
                   let pid = info[kCGWindowOwnerPID as String] as? pid_t,
-                  (info[kCGWindowLayer as String] as? Int ?? 0) == 0 else { return nil }
+                  WindowManager.isAppLayer(info[kCGWindowLayer as String] as? Int ?? 0) else { return nil }
             var bounds = CGRect.zero
             if let dict = info[kCGWindowBounds as String] as? [String: Any] {
                 CGRectMakeWithDictionaryRepresentation(dict as CFDictionary, &bounds)

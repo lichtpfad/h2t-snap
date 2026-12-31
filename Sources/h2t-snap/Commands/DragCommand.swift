@@ -114,7 +114,7 @@ struct DragCommand: ParsableCommand {
                                 modifiers: Interactor.modifierFlags(ctrl: ctrl, shift: shift, alt: alt, cmd: cmd),
                                 target: WindowManager.pointerTarget(current)) {
                 // The window, not the app: a second window of the same app must stop the drag too.
-                if WindowManager.frontWindowID() != win.windowID {
+                if WindowManager.frontWindowID(onLayerOf: win.windowID) != win.windowID {
                     throw SnapError.interactFailed("another window is in front, drag stopped")
                 }
             }

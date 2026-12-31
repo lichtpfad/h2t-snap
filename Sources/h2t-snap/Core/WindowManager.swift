@@ -130,9 +130,21 @@ public struct WindowManager {
                       frame: CGRect(x: win.rect[0], y: win.rect[1], width: win.rect[2], height: win.rect[3]))
     }
 
-    /// Id of the normal window in front.
-    public static func frontWindowID() -> CGWindowID? {
-        onScreen().first(where: { $0[kCGWindowLayer as String] as? Int == 0 })?[kCGWindowNumber as String] as? CGWindowID
+    /// Id of the front window on the layer of `windowID`. A floating panel such as the
+    /// TouchDesigner Textport (layer 3) is the front of its own layer, and a normal window is
+    /// not behind a floating panel of its app in this sense: covering is checked by point.
+    public static func frontWindowID(onLayerOf windowID: CGWindowID) -> CGWindowID? {
+        let windows = onScreen()
+        guard let layer = windows.first(where: { $0[kCGWindowNumber as String] as? CGWindowID == windowID })?[
+            kCGWindowLayer as String] as? Int else { return nil }
+        return windows.first(where: { $0[kCGWindowLayer as String] as? Int == layer })?[kCGWindowNumber as String]
+            as? CGWindowID
+    }
+
+    /// Frames from Accessibility and from the window list may differ by rounding.
+    static func isSameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1
+            && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
     }
 
     /// Id of the front window on the layer of `windowID`. A floating panel such as the
