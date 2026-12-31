@@ -38,27 +38,46 @@ public struct Capturer {
     }
 
     /// Save CGImage as PNG. Returns absolute path.
-    public static func saveImage(_ image: CGImage, output: String? = nil) throws -> String {
-        let path: URL
-        if let output = output {
-            path = URL(fileURLWithPath: output)
-        } else {
-            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyyMMdd_HHmmss_SSS"
-            let ts = formatter.string(from: Date())
-            path = tempDir.appendingPathComponent("snap_\(ts).png")
-        }
-
-        let dir = path.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-
+    /// A file that cannot be written is a capture failure (exit 2), not "window not found"
+    /// (exit 1). Two captures in the same millisecond get two files: `snap_<time>_1.png`.
+    public static func saveImage(_ image: CGImage, output: String? = nil, now: Date = Date()) throws -> String {
         let bitmap = NSBitmapImageRep(cgImage: image)
         guard let pngData = bitmap.representation(using: .png, properties: [:]) else {
             throw SnapError.captureFailed("PNG encoding failed")
         }
-        try pngData.write(to: path)
-        return path.path
+        if let output = output {
+            let path = URL(fileURLWithPath: output)
+            try writing(path) {
+                try FileManager.default.createDirectory(at: path.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try pngData.write(to: path)
+            }
+            return path.path
+        }
+        try writing(tempDir) {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd_HHmmss_SSS"
+        let ts = formatter.string(from: now)
+        for n in 0..<100 {
+            let path = tempDir.appendingPathComponent(n == 0 ? "snap_\(ts).png" : "snap_\(ts)_\(n).png")
+            do {
+                try pngData.write(to: path, options: .withoutOverwriting)
+                return path.path
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            } catch {
+                throw SnapError.captureFailed("cannot write \(path.path): \(error.localizedDescription)")
+            }
+        }
+        throw SnapError.captureFailed("cannot find a free file name for snap_\(ts).png")
+    }
+
+    private static func writing(_ path: URL, _ body: () throws -> Void) throws {
+        do { try body() } catch {
+            throw SnapError.captureFailed("cannot write \(path.path): \(error.localizedDescription)")
+        }
     }
 
     private static func availableDisplays() -> [CGDirectDisplayID] {
