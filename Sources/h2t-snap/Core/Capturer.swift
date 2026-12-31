@@ -6,13 +6,17 @@ public struct Capturer {
     public static let tempDir = FileManager.default.temporaryDirectory
         .appendingPathComponent("h2t-snap")
 
+    /// One image pixel is one window point, on Retina too, so a position read from the image
+    /// is the position to click (as on Windows). Retina detail is given up for that.
+    static let windowImageOptions: CGWindowImageOption = [.boundsIgnoreFraming, .nominalResolution]
+
     /// Capture a specific window by CGWindowID.
     public static func captureWindow(windowID: CGWindowID) throws -> CGImage {
         guard let image = CGWindowListCreateImage(
             .null,
             .optionIncludingWindow,
             windowID,
-            [.boundsIgnoreFraming, .bestResolution]
+            windowImageOptions
         ) else {
             throw SnapError.captureFailed("CGWindowListCreateImage returned nil for window \(windowID)")
         }
