@@ -35,6 +35,7 @@ def desktop(monkeypatch):
     gui.GetCursorPos.side_effect = lambda: d.pos
     gui.GetWindowText.return_value = "App"
     gui.GetWindowRect.return_value = (1920, 0, 2720, 600)
+    api.GetAsyncKeyState.return_value = 0
     proc = MagicMock()
     proc.GetWindowThreadProcessId.side_effect = lambda h: (1, 7 if h in (HWND, POPUP) else 8)
 

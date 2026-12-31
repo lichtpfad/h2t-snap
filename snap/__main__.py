@@ -25,12 +25,15 @@ def _resolve_window(args) -> tuple[int, str]:
     sys.exit(1)
 
 
-def _print_json(data) -> None:
-    """Print JSON to stdout, safe on Windows cp1252 consoles."""
-    encoded = json.dumps(data, ensure_ascii=False)
+def _print_utf8(text: str) -> None:
+    """Print to stdout, safe on Windows cp1252 consoles."""
     # backslashreplace: a broken character in a window title becomes a JSON escape (\ud800).
-    sys.stdout.buffer.write(encoded.encode("utf-8", "backslashreplace") + b"\n")
+    sys.stdout.buffer.write(text.encode("utf-8", "backslashreplace") + b"\n")
     sys.stdout.buffer.flush()
+
+
+def _print_json(data) -> None:
+    _print_utf8(json.dumps(data, ensure_ascii=False))
 
 
 def cmd_list(args) -> None:
@@ -65,7 +68,7 @@ def cmd_capture(args) -> None:
         }
         _print_json(data)
     else:
-        print(path)
+        _print_utf8(path)
 
 
 def _parse_safe_zone(value: str) -> tuple[int, int, int, int]:
@@ -406,8 +409,8 @@ def main() -> None:
     except SystemExit:
         raise
     except Exception as e:
-        _print_json({"error": str(e), "type": type(e).__name__})
-        sys.exit(1)
+        print(f"Error: {type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(2 if args.command in ("list", "capture") else 3)
 
 
 if __name__ == "__main__":

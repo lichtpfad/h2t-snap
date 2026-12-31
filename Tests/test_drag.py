@@ -59,6 +59,7 @@ def desktop(monkeypatch):
     gui.GetCursorPos.side_effect = lambda: d.pos
     gui.GetWindowText.return_value = "App"
     gui.GetWindowRect.return_value = (1920, -100, 2720, 600)
+    api.GetAsyncKeyState.return_value = 0
     proc = MagicMock()
     proc.GetWindowThreadProcessId.side_effect = lambda h: (1, 7 if h in (HWND, POPUP) else 8)
     api.SetCursorPos.side_effect = d.set_pos
@@ -343,6 +344,15 @@ class TestDragStaysInTheWindow:
             drag(HWND, 10, 20, 110, 20, steps=5)
         assert exc.value.code == 3
         assert next(p for k, p in desktop.log if k == "up") == (1950, 20)
+
+    def test_says_so_when_no_safe_place_is_left(self, desktop, capsys):
+        from snap.interact import drag
+        desktop.gui.WindowFromPoint.side_effect = lambda _: 999 if desktop.pressed_at else HWND
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70)
+        assert exc.value.code == 3
+        assert next(p for k, p in desktop.log if k == "up") == (1930, 20)
+        assert "released over another app" in capsys.readouterr().err
 
     def test_uses_the_place_the_window_has_now(self, desktop):
         from snap.interact import drag
