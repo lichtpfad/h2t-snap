@@ -11,15 +11,15 @@
 ## What This Does
 Provides screenshot capture, window listing, click, drag, window restore and text-input automation for desktop apps.
 Windows uses Python + PyInstaller (17 MB exe); macOS uses Swift native binary (2.4 MB, arm64).
-Both platforms expose an identical CLI contract: same flags, same JSON output schema, same exit codes.
+Both platforms share one CLI contract. Differences (`--hwnd` / `--window-id`, background clicks, exit code 2 / 64 for wrong arguments) and known limits are in `README.md`.
 
 ## Architecture
 ```
 Windows: snap/__main__.py → capture.py / interact.py / windows.py / cleanup.py
-macOS:   Sources/h2t-snap/ → Capturer.swift / Interactor.swift / WindowManager.swift
+macOS:   Sources/h2t-snap/Core/ → Capturer.swift / Interactor.swift / WindowManager.swift
 ```
 Screenshots land in `%TEMP%/h2t-snap/` (Windows) with auto-cleanup after 30 min.
-JSON output is platform-agnostic — callers need no platform branching.
+JSON output has the same fields, except the window id: `hwnd` (Windows), `window_id` (macOS).
 
 ## Key Files
 | File | Purpose |
@@ -28,8 +28,8 @@ JSON output is platform-agnostic — callers need no platform branching.
 | `snap/capture.py` | Screenshot logic (win32) |
 | `snap/interact.py` | Click / type automation |
 | `snap/windows.py` | Window enumeration (win32gui) |
-| `Sources/h2t-snap/Capturer.swift` | macOS screen capture (ScreenCaptureKit) |
-| `Sources/h2t-snap/WindowManager.swift` | macOS window listing |
+| `Sources/h2t-snap/Core/Capturer.swift` | macOS screen capture (CGWindowListCreateImage) |
+| `Sources/h2t-snap/Core/WindowManager.swift` | macOS window listing |
 
 ## CLI / API
 ```bash
@@ -45,7 +45,7 @@ h2t-snap click --title "App" --x 450 --y 320 --dry-run --safe-zone 0,0,800,600  
 
 ## Dependencies
 - **Hard (Win):** Python 3.x, pywin32 (win32gui), PyInstaller for distribution
-- **Hard (mac):** Swift 5.9+, ScreenCaptureKit, macOS 13+
+- **Hard (mac):** Swift 5.8+, macOS 13+
 - **Enables:** h2t-ai (agent visual feedback), h2t-dcc (TD automation)
 
 ## Current Focus
