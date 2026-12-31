@@ -81,9 +81,15 @@ public struct Interactor {
         }
         for char in text {
             if let target = target {
-                guard let focused = io.focusedWindow() else { throw stop("the focused window is unknown") }
-                guard focused.pid == target.pid, isSameFrame(focused.frame, target.frame) else {
+                guard let focused = io.focusedWindow() else { throw stop("the app with the focus is unknown") }
+                guard focused.pid == target.pid else { throw stop("another app has the focus") }
+                // Some apps do not tell their focused window: then the app and the front window
+                // decide. Two windows with the same frame (both maximized) are told apart by id.
+                if let frame = focused.frame, !WindowManager.isSameFrame(frame, target.frame) {
                     throw stop("another window has the focus")
+                }
+                guard io.frontWindow(onLayerOf: target.windowID) == target.windowID else {
+                    throw stop("another window is in front")
                 }
             }
             let chars = Array(String(char).utf16)
@@ -96,11 +102,6 @@ public struct Interactor {
         }
     }
 
-    /// Frames from Accessibility and from the window list may differ by rounding.
-    static func isSameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
-        abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1
-            && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
-    }
 
     /// Current cursor position in screen coordinates (top-left origin).
     public static func cursorPosition() -> CGPoint {

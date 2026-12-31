@@ -45,6 +45,9 @@ final class FakePointer: PointerIO {
         return true
     }
     func focusedWindow() -> FocusedWindow? { focus(self) }
+    /// The front window of the target's layer; the target (10) unless a test says otherwise.
+    var front: (FakePointer) -> CGWindowID? = { _ in 10 }
+    func frontWindow(onLayerOf windowID: CGWindowID) -> CGWindowID? { front(self) }
 
     func count(_ type: CGEventType) -> Int { events.filter { $0.type == type }.count }
     var presses: Int { events.filter { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) }.count }
@@ -227,7 +230,7 @@ final class PointerTests: XCTestCase {
         let fake = FakePointer(at: .zero, windowAt: screen())
         fake.focus = focusMoves(after: 3, to: FocusedWindow(pid: 200, frame: CGRect(x: 500, y: 0, width: 300, height: 200)))
         XCTAssertThrowsError(try Interactor.typeText("abcdefgh", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
-            XCTAssertTrue(message($0).contains("another window has the focus after 3 of 8"), message($0))
+            XCTAssertTrue(message($0).contains("another app has the focus after 3 of 8"), message($0))
         }
         XCTAssertEqual(fake.typed, "abc")
     }
@@ -242,7 +245,7 @@ final class PointerTests: XCTestCase {
     func testTypeStopsWhenTheFocusIsUnknown() {
         let fake = FakePointer(at: .zero, windowAt: screen())
         XCTAssertThrowsError(try Interactor.typeText("ab", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
-            XCTAssertTrue(message($0).contains("focused window is unknown"), message($0))
+            XCTAssertTrue(message($0).contains("app with the focus is unknown"), message($0))
         }
         XCTAssertEqual(fake.typed, "")
     }
@@ -257,11 +260,22 @@ final class PointerTests: XCTestCase {
         }
     }
 
-    func testFramesThatDifferByRoundingAreTheSame() {
-        XCTAssertTrue(Interactor.isSameFrame(CGRect(x: 10, y: 20, width: 300, height: 200),
-                                             CGRect(x: 10.5, y: 19, width: 301, height: 200)))
-        XCTAssertFalse(Interactor.isSameFrame(CGRect(x: 10, y: 20, width: 300, height: 200),
-                                              CGRect(x: 12, y: 20, width: 300, height: 200)))
+    func testTypeStopsWhenAWindowWithTheSameFrameComesToTheFront() {
+        // Two maximized windows of one app share a frame: the id of the front window decides.
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.focus = { [target] _ in FocusedWindow(pid: target.pid, frame: target.frame) }
+        fake.front = { f in f.typed.count < 4 ? 10 : 12 }
+        XCTAssertThrowsError(try Interactor.typeText("abcdefgh", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
+            XCTAssertTrue(message($0).contains("another window is in front after 4 of 8"), message($0))
+        }
+        XCTAssertEqual(fake.typed, "abcd")
+    }
+
+    func testTypeWorksWhenTheAppDoesNotTellItsFocusedWindow() throws {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.focus = { [target] _ in FocusedWindow(pid: target.pid, frame: nil) }
+        try Interactor.typeText("abc", at: CGPoint(x: 50, y: 50), target: target, io: fake)
+        XCTAssertEqual(fake.typed, "abc")
     }
 
     func testNoKeyEventWithoutModifiers() throws {
