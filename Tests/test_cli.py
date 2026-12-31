@@ -100,6 +100,11 @@ def test_unexpected_error_of_an_input_command(monkeypatch, capsys):
 
 
 class TestNoArgs:
+    def test_no_window_is_a_wrong_argument(self):
+        result = run_snap("click", "--x", "1", "--y", "1")
+        assert result.returncode == 2
+        assert "--title or --hwnd required" in result.stderr
+
     def test_no_subcommand_shows_help(self):
         result = run_snap()
         has_usage = "usage" in result.stdout.lower() or "usage" in result.stderr.lower()

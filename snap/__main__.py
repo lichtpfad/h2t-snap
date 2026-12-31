@@ -22,7 +22,7 @@ def _resolve_window(args) -> tuple[int, str]:
         hwnd, title, _ = find_window(args.title)
         return hwnd, title
     print("Error: --title or --hwnd required", file=sys.stderr)
-    sys.exit(1)
+    sys.exit(2)
 
 
 def _print_utf8(text: str) -> None:
