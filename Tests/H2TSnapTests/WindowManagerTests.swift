@@ -26,6 +26,13 @@ final class WindowManagerTests: XCTestCase {
         }
     }
 
+    func testFramesThatDifferByRoundingAreTheSame() {
+        XCTAssertTrue(WindowManager.isSameFrame(CGRect(x: 10, y: 20, width: 300, height: 200),
+                                                CGRect(x: 10.5, y: 19, width: 301, height: 200)))
+        XCTAssertFalse(WindowManager.isSameFrame(CGRect(x: 10, y: 20, width: 300, height: 200),
+                                                 CGRect(x: 12, y: 20, width: 300, height: 200)))
+    }
+
     func testListFilterByTitle() {
         let windows = WindowManager.list(filter: "Finder")
         XCTAssertNotNil(windows)

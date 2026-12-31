@@ -113,8 +113,13 @@ struct DragCommand: ParsableCommand {
             try Interactor.drag(from: from, to: to, steps: steps, holdMs: holdMs,
                                 modifiers: Interactor.modifierFlags(ctrl: ctrl, shift: shift, alt: alt, cmd: cmd),
                                 target: WindowManager.pointerTarget(current)) {
+                // The app, for a floating window: its layer stays in front of other apps' normal
+                // windows even when another app comes to the front.
+                if WindowManager.frontmostAppPID() != pid {
+                    throw SnapError.interactFailed("another app came to the front, drag stopped")
+                }
                 // The window, not the app: a second window of the same app must stop the drag too.
-                if WindowManager.frontWindowID() != win.windowID {
+                if WindowManager.frontWindowID(onLayerOf: win.windowID) != win.windowID {
                     throw SnapError.interactFailed("another window is in front, drag stopped")
                 }
             }
