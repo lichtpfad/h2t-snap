@@ -162,38 +162,6 @@ public struct WindowManager {
             && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
     }
 
-    /// Id of the front window on the layer of `windowID`. A floating panel such as the
-    /// TouchDesigner Textport (layer 3) is the front of its own layer, and a normal window is
-    /// not behind a floating panel of its app in this sense: covering is checked by point.
-    public static func frontWindowID(onLayerOf windowID: CGWindowID) -> CGWindowID? {
-        let windows = onScreen()
-        guard let layer = windows.first(where: { $0[kCGWindowNumber as String] as? CGWindowID == windowID })?[
-            kCGWindowLayer as String] as? Int else { return nil }
-        return windows.first(where: { $0[kCGWindowLayer as String] as? Int == layer })?[kCGWindowNumber as String]
-            as? CGWindowID
-    }
-
-    /// Pid of the app that gets the keys. Through Accessibility first: NSWorkspace needs a run
-    /// loop to notice a change, and a command line tool has none. Bitwig gives no answer to the
-    /// system-wide question, so then the owner of the front visible app window decides.
-    public static func frontmostAppPID() -> pid_t? {
-        var app: CFTypeRef?
-        if AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString,
-                                         &app) == .success, let app = app {
-            var pid: pid_t = 0
-            if AXUIElementGetPid(app as! AXUIElement, &pid) == .success { return pid }
-        }
-        return onScreen().first(where: {
-            isAppLayer($0[kCGWindowLayer as String] as? Int ?? 0) && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0
-        })?[kCGWindowOwnerPID as String] as? pid_t
-    }
-
-    /// Frames from Accessibility and from the window list may differ by rounding.
-    static func isSameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
-        abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1
-            && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
-    }
-
     /// Bring the window to the front through Accessibility: the app, then the window itself,
     /// found by its place on screen. Raising only the app brings its main window, which may be
     /// another one. A background process may be refused by NSRunningApplication.activate()
