@@ -70,9 +70,11 @@ public struct Restorer {
 
         AXUIElementPerformAction(target.element, kAXRaiseAction as CFString)
         if let previous = previous, previous.processIdentifier != target.app.processIdentifier {
-            target.app.activate(options: [])
+            // Through Accessibility: on macOS 14 and later NSRunningApplication.activate()
+            // from a background process may be refused, and the focus stayed on the target.
+            setFrontmost(target.app.processIdentifier)
             wait(0.2)
-            previous.activate(options: [])
+            setFrontmost(previous.processIdentifier)
             wait(0.2)
         }
 
@@ -184,6 +186,11 @@ public struct Restorer {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
         return value
+    }
+
+    private static func setFrontmost(_ pid: pid_t) {
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid),
+                                     kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
 
     /// Runs the run loop so that NSRunningApplication sees the new state.
