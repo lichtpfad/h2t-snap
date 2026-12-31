@@ -66,8 +66,11 @@ public struct Interactor {
             .post(tap: .cghidEventTap)
     }
 
-    public static func typeText(_ text: String, at point: CGPoint) throws {
-        try click(at: point)
+    /// Clicks at the point, then types. With a target, a covered point stops before the click:
+    /// the click would focus the other window, and the text would go there.
+    public static func typeText(_ text: String, at point: CGPoint,
+                                target: PointerTarget? = nil, io: PointerIO = SystemPointer()) throws {
+        try click(at: point, target: target, io: io)
         usleep(100_000)
         for char in text {
             let chars = Array(String(char).utf16)

@@ -69,6 +69,15 @@ final class PointerTests: XCTestCase {
         XCTAssertTrue(fake.events.isEmpty)
     }
 
+    func testTypeIsNotSentWhenAWindowCoversThePoint() {
+        let fake = FakePointer(at: .zero) { [otherApp] _ in otherApp }
+        // The click comes first, so a stop there also means no key was typed.
+        XCTAssertThrowsError(try Interactor.typeText("hello", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
+            XCTAssertTrue(message($0).contains("covered by Finder"), message($0))
+        }
+        XCTAssertTrue(fake.events.isEmpty)
+    }
+
     func testSecondPressOfADoubleClickIsCheckedToo() {
         let fake = FakePointer(at: .zero, windowAt: screen())
         // The first click opens a popup of another app over the point.
