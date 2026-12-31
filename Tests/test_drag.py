@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 HWND = 100
+POPUP = 101  # another window of the same app, for example its drag image
 ORIGIN = (1920, 0)
 DOWN, UP, KEY_UP = 0x0002, 0x0004, 0x0002
 
@@ -55,11 +56,14 @@ def desktop(monkeypatch):
     gui.ClientToScreen.side_effect = lambda _, p: (p[0] + ORIGIN[0], p[1] + ORIGIN[1])
     gui.GetCursorPos.side_effect = lambda: d.pos
     gui.GetWindowText.return_value = "App"
-    gui.GetWindowRect.return_value = (0, 0, 800, 600)
+    gui.GetWindowRect.return_value = (1920, -100, 2720, 600)
+    proc = MagicMock()
+    proc.GetWindowThreadProcessId.side_effect = lambda h: (1, 7 if h in (HWND, POPUP) else 8)
     api.SetCursorPos.side_effect = d.set_pos
     api.mouse_event.side_effect = d.mouse_event
     api.keybd_event.side_effect = d.keybd_event
-    for name, mod in (("win32gui", gui), ("win32api", api), ("win32con", con)):
+    for name, mod in (("win32gui", gui), ("win32api", api), ("win32con", con),
+                      ("win32process", proc)):
         monkeypatch.setitem(sys.modules, name, mod)
     for name in ("snap.interact", "snap.windows"):
         monkeypatch.delitem(sys.modules, name, raising=False)
@@ -250,3 +254,73 @@ class TestDragCli:
             run_cli(*args)
         assert exc.value.code == 2
         assert desktop.log == []
+
+
+class TestDragStaysInTheWindow:
+    def test_does_not_press_when_another_window_slips_under_the_cursor(self, desktop):
+        """It stays on top without taking the focus, so the front check does not see it."""
+        from snap.interact import drag
+        desktop.gui.WindowFromPoint.side_effect = lambda p: 999 if desktop.log else HWND
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70)
+        assert exc.value.code == 3
+        assert [k for k, _ in desktop.log] == ["move", "move"]
+
+    def test_stops_when_the_user_moves_the_mouse_out(self, desktop):
+        from snap.interact import drag
+
+        def under(p):
+            return HWND if 1920 <= p[0] < 2720 else 999
+
+        def nudged(p):
+            desktop.set_pos(p)
+            if [k for k, _ in desktop.log].count("move") == 4:
+                desktop.pos = (3000, 50)
+
+        desktop.gui.WindowFromPoint.side_effect = under
+        sys.modules["win32api"].SetCursorPos.side_effect = nudged
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 0, 0, 100, 0, steps=10)
+        assert exc.value.code == 3
+        released_at = next(p for k, p in desktop.log if k == "up")
+        assert under(released_at) == HWND
+        assert desktop.pos == (5, 5)
+
+    def test_does_not_drop_on_a_window_that_covers_the_end(self, desktop):
+        from snap.interact import drag
+        end = (110 + ORIGIN[0], 70 + ORIGIN[1])
+        desktop.gui.WindowFromPoint.side_effect = (
+            lambda p: 999 if p == end and desktop.pressed_at else HWND)
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70, steps=5)
+        assert exc.value.code == 3
+        assert next(p for k, p in desktop.log if k == "up") == (2010, 60)
+
+    def test_the_apps_own_drag_image_does_not_stop_the_drag(self, desktop):
+        from snap.interact import drag
+        desktop.gui.WindowFromPoint.side_effect = lambda _: POPUP if desktop.pressed_at else HWND
+        drag(HWND, 10, 20, 110, 70, steps=5)
+        assert ("up", (2030, 70)) in desktop.log
+
+    def test_focus_lost_after_the_last_step_is_an_error(self, desktop):
+        from snap.interact import drag
+        end = (110 + ORIGIN[0], 70 + ORIGIN[1])
+        desktop.gui.GetForegroundWindow.side_effect = lambda: 999 if desktop.pos == end else HWND
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70, steps=5)
+        assert exc.value.code == 3
+        assert "up" in [k for k, _ in desktop.log]
+
+    def test_button_is_released_when_the_way_back_fails(self, desktop):
+        from snap.interact import drag
+        desktop.gui.WindowFromPoint.side_effect = lambda _: 999 if desktop.pressed_at else HWND
+
+        def failing(p):
+            if [k for k, _ in desktop.log].count("move") >= 2 and desktop.pressed_at:
+                raise RuntimeError("boom")
+            desktop.set_pos(p)
+
+        sys.modules["win32api"].SetCursorPos.side_effect = failing
+        with pytest.raises(RuntimeError):
+            drag(HWND, 10, 20, 110, 70, steps=1)
+        assert "up" in [k for k, _ in desktop.log]

@@ -212,7 +212,7 @@ Coordinates are always **window-relative**. h2t-snap converts to screen coordina
 - Windows: click, hover, and mouse buttons work in background (window can be behind others), unless a click has `--foreground`. Type brings the window to foreground. Drag does too, and it moves the real cursor, then puts it back.
 - macOS: CGEvent always moves the real cursor. All interact commands bring the window to foreground.
 
-`drag` takes `--steps` (moves between press and release, default 20) and `--hold-ms` (pause after the press, default 100). With `--safe-zone`, both points must be inside the zone. Both points must be inside the window and not covered by another one. If another window comes to the front during the drag, the drag stops and the button is released. Both cases exit with code 3.
+`drag` takes `--steps` (moves between press and release, default 20) and `--hold-ms` (pause after the press, default 100). With `--safe-zone`, both points must be inside the zone. Both points must be inside the window and not covered by another one. If another window comes to the front during the drag, the drag stops and the button is released. Both cases exit with code 3. On Windows (macOS: #32) it also stops if the cursor leaves the window or another app covers the end point; the button is then released at the last safe place inside the window, so what you drag may land there.
 
 #### Safety flags
 

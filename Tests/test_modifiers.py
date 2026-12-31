@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 HWND = 100
+POPUP = 101  # another window of the same app, for example its menu
 ORIGIN = (1920, 0)
 FLAGS = {"left": (0x0002, 0x0004), "right": (0x0008, 0x0010), "middle": (0x0020, 0x0040)}
 KEY_UP = 0x0002
@@ -32,6 +33,9 @@ def desktop(monkeypatch):
     gui.ClientToScreen.side_effect = lambda _, p: (p[0] + ORIGIN[0], p[1] + ORIGIN[1])
     gui.GetCursorPos.side_effect = lambda: d.pos
     gui.GetWindowText.return_value = "App"
+    gui.GetWindowRect.return_value = (1920, 0, 2720, 600)
+    proc = MagicMock()
+    proc.GetWindowThreadProcessId.side_effect = lambda h: (1, 7 if h in (HWND, POPUP) else 8)
 
     def move(p):
         d.pos = p
@@ -42,7 +46,8 @@ def desktop(monkeypatch):
     api.mouse_event.side_effect = lambda f, *_: d.log.append((names[f], d.pos))
     api.keybd_event.side_effect = lambda vk, _s, f, *_: d.log.append(
         ("keyup" if f == KEY_UP else "keydown", vk))
-    for name, mod in (("win32gui", gui), ("win32api", api), ("win32con", con)):
+    for name, mod in (("win32gui", gui), ("win32api", api), ("win32con", con),
+                      ("win32process", proc)):
         monkeypatch.setitem(sys.modules, name, mod)
     for name in ("snap.interact", "snap.windows"):
         monkeypatch.delitem(sys.modules, name, raising=False)
@@ -147,6 +152,8 @@ def test_key_is_released_when_the_button_fails(desktop):
     desktop.api.mouse_event.side_effect = RuntimeError("boom")
     with pytest.raises(SystemExit):
         run_cli("click", "--alt", "--foreground")
+    desktop.api.mouse_event.assert_called()
+    assert ("keydown", ALT) in desktop.log
     assert released(desktop.log)
     assert desktop.pos == (5, 5)
 
@@ -160,3 +167,37 @@ def test_does_not_press_when_a_window_comes_to_front_with_the_key(desktop, comma
     assert exc.value.code == 3
     assert not any(k.startswith("left") for k, _ in desktop.log)
     assert released(desktop.log)
+
+
+def ups(log):
+    return [k for k, _ in log].count("left-up")
+
+
+def test_click_does_not_press_on_a_window_that_slips_under_the_cursor(desktop):
+    desktop.gui.WindowFromPoint.side_effect = lambda _: 999 if desktop.log else HWND
+    with pytest.raises(SystemExit) as exc:
+        run_cli("click", "--foreground")
+    assert exc.value.code == 3
+    assert [k for k, _ in desktop.log] == ["move", "move"]
+
+
+def test_double_click_does_not_press_on_a_popup_of_the_first_click(desktop):
+    desktop.gui.WindowFromPoint.side_effect = lambda _: POPUP if ups(desktop.log) else HWND
+    with pytest.raises(SystemExit) as exc:
+        run_cli("dclick", "--foreground")
+    assert exc.value.code == 3
+    assert [k for k, _ in desktop.log].count("left-down") == 1
+
+
+@pytest.mark.parametrize("front,code", [(999, 3), (POPUP, None)])
+def test_focus_lost_while_the_button_is_down(desktop, front, code):
+    """A menu of the same app may open on the press. Another app in front is an error."""
+    desktop.gui.GetForegroundWindow.side_effect = (
+        lambda: front if any(k == "left-down" for k, _ in desktop.log) else HWND)
+    if code:
+        with pytest.raises(SystemExit) as exc:
+            run_cli("click", "--foreground")
+        assert exc.value.code == code
+    else:
+        run_cli("click", "--foreground")
+    assert ups(desktop.log) == 1
