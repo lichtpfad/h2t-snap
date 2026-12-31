@@ -181,9 +181,12 @@ public struct Interactor {
     /// macOS takes the flags of a posted event as the keys held down, until the next event.
     /// Post one plain event, so no modifier stays down after the command.
     private static func releaseModifiers(_ modifiers: CGEventFlags) {
-        guard !modifiers.isEmpty else { return }
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                mouseCursorPosition: cursorPosition(), mouseButton: .left)?
-            .post(tap: .cghidEventTap)
+        guard !modifiers.isEmpty,
+              let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                                  mouseCursorPosition: cursorPosition(), mouseButton: .left)
+        else { return }
+        // A new event starts with the keys held now, the modifiers included: clear them.
+        event.flags = []
+        event.post(tap: .cghidEventTap)
     }
 }
