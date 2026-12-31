@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
 from PIL import Image
 
 
@@ -19,6 +20,7 @@ class TestCaptureWindow:
     @patch("snap.capture.win32gui")
     @patch("snap.capture.windll")
     def test_printwindow_returns_image(self, mock_windll, mock_win32gui, mock_win32ui):
+        mock_win32gui.IsIconic.return_value = False
         mock_win32gui.GetClientRect.return_value = (0, 0, 100, 50)
         mock_win32gui.GetWindowDC.return_value = 1
 
@@ -36,6 +38,16 @@ class TestCaptureWindow:
         img = capture_window(12345, foreground=False)
         assert isinstance(img, Image.Image)
         assert img.size == (100, 50)
+
+    @patch("snap.capture.win32gui")
+    def test_minimized_window_exits_2(self, mock_win32gui, capsys):
+        from snap.capture import capture_window
+
+        mock_win32gui.IsIconic.return_value = True
+        with pytest.raises(SystemExit) as e:
+            capture_window(123)
+        assert e.value.code == 2
+        assert "h2t-snap restore" in capsys.readouterr().err
 
 
 class TestCaptureScreen:

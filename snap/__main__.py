@@ -242,6 +242,13 @@ def cmd_drag(args) -> None:
          ctrl=args.ctrl, shift=args.shift, alt=args.alt, cmd=args.cmd)
 
 
+def cmd_restore(args) -> None:
+    from snap.restore import restore_window
+
+    hwnd, title = _resolve_window(args)
+    _print_json({"window": title, **restore_window(hwnd)})
+
+
 def _add_window_args(parser: argparse.ArgumentParser) -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--title", "-t", help="Window title substring")
@@ -367,6 +374,12 @@ def main() -> None:
     _add_modifier_args(p_drag)
     _add_safety_args(p_drag)
 
+    # --- restore ---
+    p_restore = sub.add_parser(
+        "restore", help="Un-minimize a window and raise it, focus stays (JSON)"
+    )
+    _add_window_args(p_restore)
+
     args = parser.parse_args()
 
     if not args.command:
@@ -383,6 +396,7 @@ def main() -> None:
         "type": cmd_type,
         "hover": cmd_hover,
         "drag": cmd_drag,
+        "restore": cmd_restore,
     }
     try:
         commands[args.command](args)

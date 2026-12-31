@@ -25,6 +25,20 @@ public struct CaptureResult: Codable {
     public let timestamp: String
 }
 
+public struct RestoreResult: Codable {
+    public let window: String
+    public let wasMinimized: Bool
+    public let minimized: Bool
+    public let onTop: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case window
+        case wasMinimized = "was_minimized"
+        case minimized
+        case onTop = "on_top"
+    }
+}
+
 public struct DryRunResult: Codable {
     public let dryRun: Bool
     public let action: String

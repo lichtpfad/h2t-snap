@@ -74,6 +74,11 @@ struct CaptureCommand: AsyncParsableCommand {
                 print(path)
             }
         } catch let e as SnapError {
+            if case .windowNotFound = e, Restorer.hasMinimizedWindow(title: title, windowID: windowId) {
+                throw ExitCode(snapError: .captureFailed(
+                    "window is minimized, nothing to capture. Run: h2t-snap restore"
+                ))
+            }
             throw ExitCode(snapError: e)
         }
     }

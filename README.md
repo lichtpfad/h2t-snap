@@ -102,7 +102,7 @@ cp .build/release/h2t-snap /usr/local/bin/
 
 **Permissions:** macOS requires two grants before h2t-snap can work:
 - **Screen Recording** — needed for `capture`. Grant in System Settings > Privacy & Security > Screen Recording.
-- **Accessibility** — needed for `click`, `type`, `hover`. Grant in System Settings > Privacy & Security > Accessibility.
+- **Accessibility** — needed for `click`, `type`, `hover`, `restore`. Grant in System Settings > Privacy & Security > Accessibility.
 
 On first run, h2t-snap triggers the system permission dialog automatically. If denied, it exits with code 5 and prints instructions. Re-run after granting.
 
@@ -224,6 +224,18 @@ h2t-snap click --title "App" --x 450 --y 320 --safe-zone "0,0,800,600"
 ```
 
 `--dry-run` is useful for agent verification before acting. `--safe-zone "x1,y1,x2,y2"` prevents clicks outside a known-safe region.
+
+### Restore
+
+```bash
+h2t-snap restore --title "App"             # un-minimize and raise, the focus stays where it was
+h2t-snap restore --hwnd 12345              # by exact handle (Windows)
+h2t-snap restore --window-id 12345         # by exact handle (macOS)
+```
+
+Prints JSON: `{"window": "...", "was_minimized": true, "minimized": false, "on_top": true}`.
+Some apps stop working while minimized (TouchDesigner does by default). `capture` on a minimized window exits with code 2.
+macOS needs the Accessibility permission for this command.
 
 ### List
 
