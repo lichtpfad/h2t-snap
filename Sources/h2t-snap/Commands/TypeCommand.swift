@@ -18,7 +18,7 @@ struct TypeCommand: ParsableCommand {
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
             if handleDryRun(options.dryRun, action: "type", x: options.x, y: options.y, window: win, screenPoint: point) { return }
-            Interactor.typeText(text, at: point)
+            try Interactor.typeText(text, at: point)
         } catch let e as SnapError {
             throw ExitCode(snapError: e)
         }
