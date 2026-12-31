@@ -204,7 +204,7 @@ Modifier keys: `--ctrl`, `--shift`, `--alt` (Option on macOS), `--cmd` (Command 
 - To copy a Bitwig launcher clip by dragging: `drag --ctrl` on Windows, `drag --alt` on macOS. A copy that shares its content with the original: `drag --alt` on Windows, `drag --cmd` on macOS. On Windows `drag --cmd` just moves the clip.
 
 Coordinates are always **window-relative**. h2t-snap converts to screen coordinates internally.
-- Windows: `0,0` is the top-left corner of the window's content, below the title bar. A `capture` image shows the same area, so a pixel in the image is the coordinate to click.
+- Windows: `0,0` is the top-left corner of the window's content, below the title bar. A `capture` image shows the same area, so a pixel in the image is the coordinate to click. This holds with display scaling (150% and so on) too.
 - macOS: `0,0` is the top-left corner of the window, title bar included. A window `capture` image is in points on every screen, Retina too, so a pixel in the image is the coordinate to click. `capture --screen` is not: on Retina it is twice the size in points.
 
 **Background behavior:**
