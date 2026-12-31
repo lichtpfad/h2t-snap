@@ -22,6 +22,11 @@ def _enum_visible_windows() -> list[tuple[int, str]]:
     return results
 
 
+def _printable(title: str) -> str:
+    """Escape control characters: titles come from other programs, the terminal obeys them."""
+    return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in title)
+
+
 def _get_rect(hwnd: int) -> list[int]:
     """Return [left, top, width, height] for a window."""
     r = win32gui.GetWindowRect(hwnd)
@@ -44,7 +49,7 @@ def find_window(title: str) -> tuple[int, str, list[int]]:
     if len(matches) > 1:
         print(f"Error: multiple windows matched '{title}':", file=sys.stderr)
         for i, (h, t) in enumerate(matches):
-            print(f"  [{i}] hwnd={h}  {t}", file=sys.stderr)
+            print(f"  [{i}] hwnd={h}  {_printable(t)}", file=sys.stderr)
         print("Use --hwnd or a more specific --title", file=sys.stderr)
         sys.exit(4)
 
@@ -73,12 +78,11 @@ def list_windows(filter_str: str | None = None) -> list[dict]:
         needle = filter_str.lower()
         windows = [(h, t) for h, t in windows if needle in t.lower()]
 
-    return [
-        {
-            "index": i,
-            "hwnd": hwnd,
-            "title": title,
-            "rect": _get_rect(hwnd),
-        }
-        for i, (hwnd, title) in enumerate(windows)
-    ]
+    result = []
+    for hwnd, title in windows:
+        try:
+            rect = _get_rect(hwnd)
+        except win32gui.error:
+            continue  # closed since it was found
+        result.append({"index": len(result), "hwnd": hwnd, "title": title, "rect": rect})
+    return result

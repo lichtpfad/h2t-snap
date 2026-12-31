@@ -20,6 +20,15 @@ def run_snap(*args: str) -> subprocess.CompletedProcess:
     )
 
 
+def test_broken_character_in_a_title_stays_valid_json(capfdbinary):
+    from snap.__main__ import _print_json
+
+    _print_json([{"title": "Окно \ud800"}])
+    out = capfdbinary.readouterr().out
+    assert "Окно".encode() in out
+    assert json.loads(out) == [{"title": "Окно \ud800"}]
+
+
 class TestListCommand:
     def test_list_returns_json_array(self):
         result = run_snap("list")
@@ -65,3 +74,11 @@ class TestNoArgs:
         result = run_snap()
         has_usage = "usage" in result.stdout.lower() or "usage" in result.stderr.lower()
         assert result.returncode != 0 or has_usage
+
+    def test_capture_refuses_screen_together_with_a_window(self, tmp_path):
+        out = tmp_path / "test.png"
+        for window in (["--title", "App"], ["--hwnd", "1"]):
+            result = run_snap("capture", "--screen", *window, "-o", str(out))
+            assert result.returncode == 2
+            assert "not allowed with" in result.stderr
+        assert not out.exists()

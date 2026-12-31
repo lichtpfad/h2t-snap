@@ -26,6 +26,7 @@ def desktop(monkeypatch):
     con.KEYEVENTF_KEYUP = KEY_UP
     con.VK_CONTROL, con.VK_SHIFT, con.VK_MENU, con.VK_LWIN = CTRL, SHIFT, ALT, WIN
     con.MK_LBUTTON, con.MK_RBUTTON, con.MK_MBUTTON, con.MK_CONTROL, con.MK_SHIFT = 1, 2, 16, 8, 4
+    gui.GetClientRect.return_value = (0, 0, 800, 600)
     gui.WindowFromPoint.return_value = HWND
     gui.GetForegroundWindow.return_value = HWND
     gui.error = type("error", (Exception,), {})
