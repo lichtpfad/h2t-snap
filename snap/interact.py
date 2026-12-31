@@ -1,9 +1,10 @@
-"""Window interaction — click, type, hover via Win32 PostMessage; drag via real input."""
+"""Window interaction — click, type, hover via Win32 PostMessage; drag and real_click via real input."""
 
 from __future__ import annotations
 
 import sys
 import time
+from contextlib import contextmanager
 
 import win32api
 import win32con
@@ -11,6 +12,7 @@ import win32gui
 
 CLICK_DELAY = 0.05
 DRAG_STEP_DELAY = 0.02
+VK_MASK = 0xE8  # assigned to nothing
 
 
 def _make_lparam(x: int, y: int) -> int:
@@ -125,20 +127,12 @@ def _is_window(found: int, hwnd: int) -> bool:
 def _check_in_front(hwnd: int) -> None:
     """Exit with code 3 if another window has come to the front."""
     if not _is_window(win32gui.GetForegroundWindow(), hwnd):
-        print("Error: another window is in front, drag stopped", file=sys.stderr)
+        print("Error: another window is in front, stopped", file=sys.stderr)
         sys.exit(3)
 
 
-def drag(
-    hwnd: int, x1: int, y1: int, x2: int, y2: int,
-    steps: int = 20, hold_ms: int = 100,
-    ctrl: bool = False, shift: bool = False,
-) -> None:
-    """Left drag from (x1, y1) to (x2, y2). Foreground-only — moves the real cursor.
-
-    Real input, because Bitwig ignores a drag sent with PostMessage. Real input goes to
-    whatever is on the screen, so the window is checked before and during the drag.
-    """
+def _bring_to_front(hwnd: int, *points: tuple[int, int]) -> None:
+    """Bring the window to the front. Exit with code 3 if a point is not in it or is covered."""
     _check_hwnd(hwnd)
     try:
         win32gui.SetForegroundWindow(hwnd)
@@ -146,21 +140,82 @@ def drag(
         print(f"Error: cannot bring the window to the front: {e}", file=sys.stderr)
         sys.exit(3)
     time.sleep(0.2)
-    for x, y in ((x1, y1), (x2, y2)):
+    for x, y in points:
         if not _is_window(win32gui.WindowFromPoint(win32gui.ClientToScreen(hwnd, (x, y))), hwnd):
             print(f"Error: ({x},{y}) is outside the window or covered by another one",
                   file=sys.stderr)
             sys.exit(3)
 
-    keys = [vk for vk, held in ((win32con.VK_CONTROL, ctrl), (win32con.VK_SHIFT, shift)) if held]
+
+@contextmanager
+def _cursor_at(hwnd: int, x: int, y: int):
+    """Move the real cursor to (x, y), put it back afterwards."""
     cursor = win32gui.GetCursorPos()
     try:
-        win32api.SetCursorPos(win32gui.ClientToScreen(hwnd, (x1, y1)))
+        win32api.SetCursorPos(win32gui.ClientToScreen(hwnd, (x, y)))
         time.sleep(CLICK_DELAY)
         _check_in_front(hwnd)
+        yield
+    finally:
+        time.sleep(CLICK_DELAY)
+        win32api.SetCursorPos(cursor)
+
+
+@contextmanager
+def _keys_held(ctrl: bool, shift: bool, alt: bool, cmd: bool):
+    """Hold the modifier keys down, release them afterwards."""
+    keys = [vk for vk, held in (
+        (win32con.VK_CONTROL, ctrl), (win32con.VK_SHIFT, shift),
+        (win32con.VK_MENU, alt), (win32con.VK_LWIN, cmd),
+    ) if held]
+    try:
+        for vk in keys:
+            win32api.keybd_event(vk, 0, 0, 0)
+        if alt or cmd:
+            # Alt or Win pressed and released alone opens a menu: put another key between.
+            win32api.keybd_event(VK_MASK, 0, 0, 0)
+            win32api.keybd_event(VK_MASK, 0, win32con.KEYEVENTF_KEYUP, 0)
+        yield
+    finally:
+        for vk in keys:
+            win32api.keybd_event(vk, 0, win32con.KEYEVENTF_KEYUP, 0)
+
+
+def real_click(
+    hwnd: int, x: int, y: int, button: str = "left", count: int = 1,
+    ctrl: bool = False, shift: bool = False, alt: bool = False, cmd: bool = False,
+) -> None:
+    """Click at (x, y) with the real mouse. Foreground-only — moves the real cursor."""
+    down, up = {
+        "left": (win32con.MOUSEEVENTF_LEFTDOWN, win32con.MOUSEEVENTF_LEFTUP),
+        "right": (win32con.MOUSEEVENTF_RIGHTDOWN, win32con.MOUSEEVENTF_RIGHTUP),
+        "middle": (win32con.MOUSEEVENTF_MIDDLEDOWN, win32con.MOUSEEVENTF_MIDDLEUP),
+    }[button]
+    _bring_to_front(hwnd, (x, y))
+    with _cursor_at(hwnd, x, y), _keys_held(ctrl, shift, alt, cmd):
+        for _ in range(count):
+            _check_in_front(hwnd)
+            try:
+                win32api.mouse_event(down, 0, 0)
+                time.sleep(CLICK_DELAY)
+            finally:
+                win32api.mouse_event(up, 0, 0)
+            time.sleep(CLICK_DELAY)
+
+
+def drag(
+    hwnd: int, x1: int, y1: int, x2: int, y2: int,
+    steps: int = 20, hold_ms: int = 100,
+    ctrl: bool = False, shift: bool = False, alt: bool = False, cmd: bool = False,
+) -> None:
+    """Left drag from (x1, y1) to (x2, y2). Foreground-only — moves the real cursor.
+
+    Real input, because Bitwig ignores a drag sent with PostMessage. Real input goes to
+    whatever is on the screen, so the window is checked before and during the drag.
+    """
+    _bring_to_front(hwnd, (x1, y1), (x2, y2))
+    with _cursor_at(hwnd, x1, y1), _keys_held(ctrl, shift, alt, cmd):
         try:
-            for vk in keys:
-                win32api.keybd_event(vk, 0, 0, 0)
             win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0)
             for waited in range(0, hold_ms, 20):
                 _check_in_front(hwnd)
@@ -177,11 +232,4 @@ def drag(
                 done_x, done_y = next_x, next_y
                 time.sleep(DRAG_STEP_DELAY)
         finally:
-            try:
-                win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0)
-            finally:
-                for vk in keys:
-                    win32api.keybd_event(vk, 0, win32con.KEYEVENTF_KEYUP, 0)
-    finally:
-        time.sleep(CLICK_DELAY)
-        win32api.SetCursorPos(cursor)
+            win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0)

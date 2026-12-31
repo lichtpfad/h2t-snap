@@ -198,7 +198,9 @@ h2t-snap hover   --title "App" --x 450 --y 320          # hover
 h2t-snap drag    --title "App" --from 120,840 --to 510,600  # left drag
 ```
 
-Modifier keys: `--ctrl`, `--shift` on both platforms; `--alt` (Option) and `--cmd` (Command) on macOS, Windows to follow (#27). They combine, on any click and on `drag`.
+Modifier keys: `--ctrl`, `--shift`, `--alt` (Option on macOS), `--cmd` (Command on macOS, the Windows key on Windows). They combine, on any click and on `drag`.
+- On Windows, a click with `--alt` or `--cmd` needs `--foreground`: a background click cannot carry these keys. Without it the command clicks nothing and exits with code 3. `drag` does not need it.
+- `--foreground` on a click (Windows only so far, macOS: #30) brings the window to the front and uses the real mouse, then puts the cursor back. **Agents: ask the user before you add it**, it takes over their mouse. It also helps with apps that ignore background clicks.
 - On macOS, Ctrl with a press is a right click: `click --ctrl` and `drag --ctrl` open the app's context menu.
 - To copy a Bitwig launcher clip by dragging: `drag --ctrl` on Windows, `drag --alt` on macOS. On macOS `drag --cmd` makes a copy that shares its content with the original.
 
@@ -207,7 +209,7 @@ Coordinates are always **window-relative**. h2t-snap converts to screen coordina
 - macOS: `0,0` is the top-left corner of the window, title bar included.
 
 **Background behavior:**
-- Windows: click, hover, and mouse buttons work in background (window can be behind others). Type brings the window to foreground. Drag does too, and it moves the real cursor, then puts it back.
+- Windows: click, hover, and mouse buttons work in background (window can be behind others), unless a click has `--foreground`. Type brings the window to foreground. Drag does too, and it moves the real cursor, then puts it back.
 - macOS: CGEvent always moves the real cursor. All interact commands bring the window to foreground.
 
 `drag` takes `--steps` (moves between press and release, default 20) and `--hold-ms` (pause after the press, default 100). With `--safe-zone`, both points must be inside the zone. Both points must be inside the window and not covered by another one. If another window comes to the front during the drag, the drag stops and the button is released. Both cases exit with code 3.
