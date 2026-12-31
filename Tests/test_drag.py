@@ -50,6 +50,7 @@ def desktop(monkeypatch):
     con.MOUSEEVENTF_LEFTDOWN, con.MOUSEEVENTF_LEFTUP = DOWN, UP
     con.KEYEVENTF_KEYUP, con.VK_CONTROL, con.VK_SHIFT = KEY_UP, 0x11, 0x10
     gui.IsWindow.return_value = True
+    gui.GetClientRect.return_value = (0, 0, 800, 600)
     gui.WindowFromPoint.return_value = HWND
     gui.GetForegroundWindow.return_value = HWND
     gui.error = type("error", (Exception,), {})
@@ -94,8 +95,8 @@ class TestDrag:
 
     def test_uneven_steps_still_end_exactly_on_target(self, desktop):
         from snap.interact import drag
-        drag(HWND, 0, 0, 100, -31, steps=7)
-        assert desktop.log[-2] == ("up", (2020, -31))
+        drag(HWND, 0, 31, 100, 0, steps=7)
+        assert desktop.log[-2] == ("up", (2020, 0))
 
     def test_travel_is_exact_when_app_pulls_cursor_back(self, desktop):
         """Bitwig knobs do this; absolute positions would add up to a far longer drag."""

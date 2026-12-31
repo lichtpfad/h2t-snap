@@ -28,7 +28,8 @@ def _resolve_window(args) -> tuple[int, str]:
 def _print_json(data) -> None:
     """Print JSON to stdout, safe on Windows cp1252 consoles."""
     encoded = json.dumps(data, ensure_ascii=False)
-    sys.stdout.buffer.write(encoded.encode("utf-8") + b"\n")
+    # backslashreplace: a broken character in a window title becomes a JSON escape (\ud800).
+    sys.stdout.buffer.write(encoded.encode("utf-8", "backslashreplace") + b"\n")
     sys.stdout.buffer.flush()
 
 
@@ -249,10 +250,11 @@ def cmd_restore(args) -> None:
     _print_json({"window": title, **restore_window(hwnd)})
 
 
-def _add_window_args(parser: argparse.ArgumentParser) -> None:
+def _add_window_args(parser: argparse.ArgumentParser):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--title", "-t", help="Window title substring")
     group.add_argument("--hwnd", type=int, help="Exact window handle")
+    return group
 
 
 def _add_coord_args(parser: argparse.ArgumentParser) -> None:
@@ -271,7 +273,8 @@ def _add_foreground_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--foreground",
         action="store_true",
-        help="Bring the window to the front and use the real mouse (needed for --alt and --cmd)",
+        help="Bring the window to the front and use the real mouse (needed for --alt and --cmd). "
+        "Agents ask the user first: it takes over the mouse",
     )
 
 
@@ -298,8 +301,8 @@ def main() -> None:
 
     # --- capture ---
     p_cap = sub.add_parser("capture", help="Capture screenshot")
-    _add_window_args(p_cap)
-    p_cap.add_argument("--screen", action="store_true", help="Capture full screen")
+    target = _add_window_args(p_cap)
+    target.add_argument("--screen", action="store_true", help="Capture full screen")
     p_cap.add_argument("--monitor", type=int, default=1, help="Monitor index (default: 1)")
     p_cap.add_argument(
         "--foreground",

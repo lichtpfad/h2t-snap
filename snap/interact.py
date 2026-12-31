@@ -29,6 +29,15 @@ def _check_hwnd(hwnd: int) -> None:
         sys.exit(3)
 
 
+def _check_point(hwnd: int, x: int, y: int) -> None:
+    """Exit with code 3 if hwnd is invalid or (x, y) is outside the content of the window."""
+    _check_hwnd(hwnd)
+    _, _, w, h = win32gui.GetClientRect(hwnd)
+    if not (0 <= x < w and 0 <= y < h):
+        print(f"Error: ({x},{y}) is outside the window ({w}x{h})", file=sys.stderr)
+        sys.exit(3)
+
+
 def _post_click(
     hwnd: int,
     x: int,
@@ -59,7 +68,7 @@ def click(
     ctrl: bool = False, shift: bool = False,
 ) -> None:
     """Left click at (x, y). Background-safe."""
-    _check_hwnd(hwnd)
+    _check_point(hwnd, x, y)
     wparam = win32con.MK_LBUTTON | _modifier_flags(ctrl, shift)
     _post_click(hwnd, x, y, win32con.WM_LBUTTONDOWN, win32con.WM_LBUTTONUP, wparam)
 
@@ -69,7 +78,7 @@ def double_click(
     ctrl: bool = False, shift: bool = False,
 ) -> None:
     """True double click via WM_LBUTTONDBLCLK. Background-safe."""
-    _check_hwnd(hwnd)
+    _check_point(hwnd, x, y)
     lparam = _make_lparam(x, y)
     wparam = win32con.MK_LBUTTON | _modifier_flags(ctrl, shift)
     win32gui.PostMessage(hwnd, win32con.WM_LBUTTONDOWN, wparam, lparam)
@@ -86,7 +95,7 @@ def right_click(
     ctrl: bool = False, shift: bool = False,
 ) -> None:
     """Right click at (x, y). Background-safe."""
-    _check_hwnd(hwnd)
+    _check_point(hwnd, x, y)
     wparam = win32con.MK_RBUTTON | _modifier_flags(ctrl, shift)
     _post_click(hwnd, x, y, win32con.WM_RBUTTONDOWN, win32con.WM_RBUTTONUP, wparam)
 
@@ -96,14 +105,14 @@ def middle_click(
     ctrl: bool = False, shift: bool = False,
 ) -> None:
     """Middle click at (x, y). Background-safe."""
-    _check_hwnd(hwnd)
+    _check_point(hwnd, x, y)
     wparam = win32con.MK_MBUTTON | _modifier_flags(ctrl, shift)
     _post_click(hwnd, x, y, win32con.WM_MBUTTONDOWN, win32con.WM_MBUTTONUP, wparam)
 
 
 def type_text(hwnd: int, x: int, y: int, text: str) -> None:
     """Type text at (x, y). Foreground-only — brings window to front."""
-    _check_hwnd(hwnd)
+    _check_point(hwnd, x, y)
     win32gui.SetForegroundWindow(hwnd)
     time.sleep(0.1)
     click(hwnd, x, y)
@@ -115,7 +124,7 @@ def type_text(hwnd: int, x: int, y: int, text: str) -> None:
 
 def hover(hwnd: int, x: int, y: int) -> None:
     """Hover at (x, y). Background-safe."""
-    _check_hwnd(hwnd)
+    _check_point(hwnd, x, y)
     lparam = _make_lparam(x, y)
     win32gui.PostMessage(hwnd, win32con.WM_MOUSEMOVE, 0, lparam)
 
@@ -194,9 +203,9 @@ def _bring_to_front(hwnd: int, *points: tuple[int, int]) -> None:
         sys.exit(3)
     time.sleep(0.2)
     for x, y in points:
+        _check_point(hwnd, x, y)
         if not _is_window(win32gui.WindowFromPoint(win32gui.ClientToScreen(hwnd, (x, y))), hwnd):
-            print(f"Error: ({x},{y}) is outside the window or covered by another one",
-                  file=sys.stderr)
+            print(f"Error: ({x},{y}) is covered by another window", file=sys.stderr)
             sys.exit(3)
 
 
