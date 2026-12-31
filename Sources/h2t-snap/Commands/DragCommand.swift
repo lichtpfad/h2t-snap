@@ -65,6 +65,12 @@ struct DragCommand: ParsableCommand {
     @Flag(name: .long, help: "Hold Shift")
     var shift = false
 
+    @Flag(name: .long, help: "Hold Option")
+    var alt = false
+
+    @Flag(name: .long, help: "Hold Command")
+    var cmd = false
+
     @Flag(name: .long, help: "Print action without executing")
     var dryRun = false
 
@@ -102,7 +108,7 @@ struct DragCommand: ParsableCommand {
                 }
             }
             try Interactor.drag(from: from, to: to, steps: steps, holdMs: holdMs,
-                                ctrl: ctrl, shift: shift) {
+                                modifiers: Interactor.modifierFlags(ctrl: ctrl, shift: shift, alt: alt, cmd: cmd)) {
                 // The window, not the app: a second window of the same app must stop the drag too.
                 if WindowManager.frontWindowID() != win.windowID {
                     throw SnapError.interactFailed("another window is in front, drag stopped")

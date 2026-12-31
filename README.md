@@ -198,7 +198,9 @@ h2t-snap hover   --title "App" --x 450 --y 320          # hover
 h2t-snap drag    --title "App" --from 120,840 --to 510,600  # left drag
 ```
 
-Modifier keys: `--ctrl`, `--shift` (combinable with any click).
+Modifier keys: `--ctrl`, `--shift` on both platforms; `--alt` (Option) and `--cmd` (Command) on macOS, Windows to follow (#27). They combine, on any click and on `drag`.
+- On macOS, Ctrl with a press is a right click: `click --ctrl` and `drag --ctrl` open the app's context menu.
+- To copy a Bitwig launcher clip by dragging: `drag --ctrl` on Windows, `drag --alt` on macOS. On macOS `drag --cmd` makes a copy that shares its content with the original.
 
 Coordinates are always **window-relative**. h2t-snap converts to screen coordinates internally.
 - Windows: `0,0` is the top-left corner of the window's content, below the title bar. A `capture` image shows the same area, so a pixel in the image is the coordinate to click.
