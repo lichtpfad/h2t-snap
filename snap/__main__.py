@@ -107,12 +107,36 @@ def _handle_dry_run(args, action: str, hwnd: int, title: str) -> bool:
     return True
 
 
+def _refuse_background_modifiers(args) -> None:
+    """Exit with code 3 if a click needs a key that a background message cannot carry."""
+    flags = [f"--{name}" for name in ("alt", "cmd") if getattr(args, name)]
+    if flags and not args.foreground:
+        print(
+            f"Error: {' and '.join(flags)} cannot be sent in the background, nothing was clicked.\n"
+            "With --foreground the window comes to the front and the real mouse is used. "
+            "Ask the user before you add it.",
+            file=sys.stderr,
+        )
+        sys.exit(3)
+
+
+def _real_click(args, hwnd: int, button: str, count: int = 1) -> None:
+    from snap.interact import real_click
+
+    real_click(hwnd, args.x, args.y, button, count,
+               ctrl=args.ctrl, shift=args.shift, alt=args.alt, cmd=args.cmd)
+
+
 def cmd_click(args) -> None:
     from snap.interact import click
 
     _validate_safe_zone(args)
+    _refuse_background_modifiers(args)
     hwnd, title = _resolve_window(args)
     if _handle_dry_run(args, "click", hwnd, title):
+        return
+    if args.foreground:
+        _real_click(args, hwnd, "left")
         return
     click(hwnd, args.x, args.y, ctrl=args.ctrl, shift=args.shift)
 
@@ -121,8 +145,12 @@ def cmd_dclick(args) -> None:
     from snap.interact import double_click
 
     _validate_safe_zone(args)
+    _refuse_background_modifiers(args)
     hwnd, title = _resolve_window(args)
     if _handle_dry_run(args, "dclick", hwnd, title):
+        return
+    if args.foreground:
+        _real_click(args, hwnd, "left", count=2)
         return
     double_click(hwnd, args.x, args.y, ctrl=args.ctrl, shift=args.shift)
 
@@ -131,8 +159,12 @@ def cmd_rclick(args) -> None:
     from snap.interact import right_click
 
     _validate_safe_zone(args)
+    _refuse_background_modifiers(args)
     hwnd, title = _resolve_window(args)
     if _handle_dry_run(args, "rclick", hwnd, title):
+        return
+    if args.foreground:
+        _real_click(args, hwnd, "right")
         return
     right_click(hwnd, args.x, args.y, ctrl=args.ctrl, shift=args.shift)
 
@@ -141,8 +173,12 @@ def cmd_mclick(args) -> None:
     from snap.interact import middle_click
 
     _validate_safe_zone(args)
+    _refuse_background_modifiers(args)
     hwnd, title = _resolve_window(args)
     if _handle_dry_run(args, "mclick", hwnd, title):
+        return
+    if args.foreground:
+        _real_click(args, hwnd, "middle")
         return
     middle_click(hwnd, args.x, args.y, ctrl=args.ctrl, shift=args.shift)
 
@@ -202,7 +238,7 @@ def cmd_drag(args) -> None:
         })
         return
     drag(hwnd, x1, y1, x2, y2, steps=args.steps, hold_ms=args.hold_ms,
-         ctrl=args.ctrl, shift=args.shift)
+         ctrl=args.ctrl, shift=args.shift, alt=args.alt, cmd=args.cmd)
 
 
 def _add_window_args(parser: argparse.ArgumentParser) -> None:
@@ -219,6 +255,16 @@ def _add_coord_args(parser: argparse.ArgumentParser) -> None:
 def _add_modifier_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--ctrl", action="store_true", help="Hold Ctrl")
     parser.add_argument("--shift", action="store_true", help="Hold Shift")
+    parser.add_argument("--alt", action="store_true", help="Hold Alt")
+    parser.add_argument("--cmd", action="store_true", help="Hold the Windows key")
+
+
+def _add_foreground_arg(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--foreground",
+        action="store_true",
+        help="Bring the window to the front and use the real mouse (needed for --alt and --cmd)",
+    )
 
 
 def _add_safety_args(parser: argparse.ArgumentParser) -> None:
@@ -264,6 +310,7 @@ def main() -> None:
     _add_window_args(p_click)
     _add_coord_args(p_click)
     _add_modifier_args(p_click)
+    _add_foreground_arg(p_click)
     _add_safety_args(p_click)
 
     # --- dclick ---
@@ -271,6 +318,7 @@ def main() -> None:
     _add_window_args(p_dclick)
     _add_coord_args(p_dclick)
     _add_modifier_args(p_dclick)
+    _add_foreground_arg(p_dclick)
     _add_safety_args(p_dclick)
 
     # --- rclick ---
@@ -278,6 +326,7 @@ def main() -> None:
     _add_window_args(p_rclick)
     _add_coord_args(p_rclick)
     _add_modifier_args(p_rclick)
+    _add_foreground_arg(p_rclick)
     _add_safety_args(p_rclick)
 
     # --- mclick ---
@@ -285,6 +334,7 @@ def main() -> None:
     _add_window_args(p_mclick)
     _add_coord_args(p_mclick)
     _add_modifier_args(p_mclick)
+    _add_foreground_arg(p_mclick)
     _add_safety_args(p_mclick)
 
     # --- type ---
