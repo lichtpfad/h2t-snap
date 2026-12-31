@@ -114,8 +114,6 @@ def test_window_with_empty_client_area_is_refused(window, foreground):
     assert exc.value.code == 2
 
 
-# The drawing thread is left behind and fails when the window is destroyed.
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 def test_window_that_does_not_answer_is_an_error(monkeypatch, capsys):
     """The window belongs to a thread that never reads its messages."""
     monkeypatch.setattr("snap.capture.DRAW_TIMEOUT", 0.3)
@@ -127,6 +125,7 @@ def test_window_that_does_not_answer_is_an_error(monkeypatch, capsys):
             win32con.WS_POPUP | win32con.WS_VISIBLE, 0, 0, 50, 50, 0, 0, 0, None))
         created.set()
         done.wait(10)
+        _pump(0.3)  # let the drawing that was given up finish
         win32gui.DestroyWindow(handles[0])
 
     thread = threading.Thread(target=own_window)
