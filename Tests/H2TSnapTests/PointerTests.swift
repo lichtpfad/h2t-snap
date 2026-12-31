@@ -30,8 +30,16 @@ final class FakePointer: PointerIO {
         return true
     }
     func warp(_ point: CGPoint) { position = point }
+    private(set) var safePlace: CGPoint?
+    private(set) var home: CGPoint?
+    func noteForStop(home: CGPoint?, safePlace: CGPoint?) { self.home = home; self.safePlace = safePlace }
     func sleep(ms: Int) { log.append("sleep \(ms)") }
     func releaseKeys() { log.append("keys up") }
+    private(set) var typed = ""
+    func postKey(_ text: [UniChar], down: Bool) -> Bool {
+        if down { typed += String(utf16CodeUnits: text, count: text.count) }
+        return true
+    }
 
     func count(_ type: CGEventType) -> Int { events.filter { $0.type == type }.count }
     var presses: Int { events.filter { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) }.count }
@@ -171,6 +179,35 @@ final class PointerTests: XCTestCase {
         try Interactor.click(at: CGPoint(x: 50, y: 50), modifiers: .maskCommand, target: target, io: fake)
         let up = try XCTUnwrap(fake.log.lastIndex(of: "button up"))
         XCTAssertEqual(Array(fake.log[up...].prefix(3)), ["button up", "sleep \(Interactor.keyReleaseDelayMs)", "keys up"])
+    }
+
+    func testDragThatStopsBeforeThePressLetsTheKeysGo() {
+        // #49 (M15): the first move carries the modifiers; a stop before the press must clear them.
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        struct NotInFront: Error {}
+        XCTAssertThrowsError(try Interactor.drag(from: CGPoint(x: 50, y: 50), to: CGPoint(x: 250, y: 150),
+                                                 steps: 10, holdMs: 40, modifiers: .maskAlternate,
+                                                 target: target, io: fake, inFront: { throw NotInFront() }))
+        XCTAssertEqual(fake.presses, 0)
+        XCTAssertEqual(fake.log.last(where: { $0 == "keys up" }), "keys up")
+    }
+
+    func testDragNotesTheLastSafePlaceForAStopBySignal() throws {
+        // A signal ends the process without defer; the handler releases at the noted place.
+        let fake = FakePointer(at: CGPoint(x: 7, y: 8), windowAt: screen())
+        var noted: [CGPoint] = []
+        fake.afterPost = { f in if f.count(.leftMouseDragged) == 5, let p = f.safePlace { noted.append(p) } }
+        try drag(fake)
+        let place = try XCTUnwrap(noted.first)
+        XCTAssertTrue(target.frame.contains(place))
+        XCTAssertNil(fake.safePlace, "cleared after the drag")
+        XCTAssertNil(fake.home)
+    }
+
+    func testTypeSendsItsKeysThroughThePointer() throws {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        try Interactor.typeText("hé✓", at: CGPoint(x: 50, y: 50), target: target, io: fake)
+        XCTAssertEqual(fake.typed, "hé✓")
     }
 
     func testNoKeyEventWithoutModifiers() throws {

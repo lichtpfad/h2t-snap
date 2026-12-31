@@ -74,16 +74,9 @@ public struct Interactor {
         usleep(100_000)
         for char in text {
             let chars = Array(String(char).utf16)
-            guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
-                  let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)
-            else { continue }
-            keyDown.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: chars)
-            keyDown.post(tap: .cghidEventTap)
-
-            keyUp.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: chars)
-            keyUp.post(tap: .cghidEventTap)
-
-            usleep(20_000)
+            guard io.postKey(chars, down: true) else { continue }
+            _ = io.postKey(chars, down: false)
+            io.sleep(ms: 20)
         }
     }
 
@@ -109,10 +102,15 @@ public struct Interactor {
                             inFront: () throws -> Void) throws {
         let log = ProcessInfo.processInfo.environment["H2T_SNAP_DRAG_LOG"] == "1"
         let cursor = io.cursor()
+        io.noteForStop(home: cursor, safePlace: nil)
         defer {
             io.sleep(ms: 50)
             io.warp(cursor)
+            io.noteForStop(home: nil, safePlace: nil)
         }
+        // The first move already carries the modifiers: let them go on every exit, a stop
+        // before the press included.
+        defer { releaseModifiers(modifiers, io) }
         func stop(_ reason: String) -> SnapError { .interactFailed("\(reason), drag stopped") }
         func post(_ type: CGEventType, at point: CGPoint, delta: CGPoint = .zero) -> Bool {
             io.post(type, at: point, button: .left, clickState: 1, delta: delta, modifiers: modifiers)
@@ -129,11 +127,13 @@ public struct Interactor {
             throw stop("another window is under the cursor")
         }
         var places = [start]
+        io.noteForStop(home: cursor, safePlace: start)
         func isSafe(_ p: CGPoint) -> Bool { io.window(at: p)?.pid == target.pid }
         func overApp() -> Bool {
             let p = io.cursor()
             guard isSafe(p) else { return false }
             places.append(p)
+            io.noteForStop(home: cursor, safePlace: p)
             return true
         }
 
@@ -179,7 +179,6 @@ public struct Interactor {
             io.sleep(ms: 20)
         }
         let released = post(.leftMouseUp, at: io.cursor())
-        releaseModifiers(modifiers, io)
         if let failure = failure { throw failure }
         if !released { throw stop("the release event was not created, the button may be held") }
     }
