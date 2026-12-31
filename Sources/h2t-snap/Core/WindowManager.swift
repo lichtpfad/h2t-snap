@@ -98,7 +98,7 @@ public struct WindowManager {
 
     /// The topmost visible window at a screen point, on any layer: a window that stays
     /// on top covers the point too. Nil if nothing is there.
-    public static func windowAt(_ point: CGPoint) -> (id: CGWindowID, name: String)? {
+    public static func windowAt(_ point: CGPoint) -> ScreenHit? {
         // Skipped: the cursor, listed as a small window on the cursor layer, and the Dock,
         // which keeps a transparent window over the whole screen. A visible Dock over the
         // point is therefore not caught.
@@ -111,9 +111,16 @@ public struct WindowManager {
                   let id = info[kCGWindowNumber as String] as? CGWindowID else { continue }
             let name = owner ?? "?"
             let title = info[kCGWindowName as String] as? String ?? ""
-            return (id, title.isEmpty ? name : "\(name) — \(title)")
+            let pid = info[kCGWindowOwnerPID as String] as? pid_t ?? 0
+            return ScreenHit(id: id, pid: pid, name: title.isEmpty ? name : "\(name) — \(title)")
         }
         return nil
+    }
+
+    /// The window as a target for real input: its id, its app and its frame on the screen.
+    public static func pointerTarget(_ win: WindowInfo) throws -> PointerTarget {
+        PointerTarget(windowID: win.windowID, pid: try ownerPID(windowID: win.windowID),
+                      frame: CGRect(x: win.rect[0], y: win.rect[1], width: win.rect[2], height: win.rect[3]))
     }
 
     /// Id of the normal window in front.

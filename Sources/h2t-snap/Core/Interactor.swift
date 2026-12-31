@@ -7,73 +7,57 @@ public struct Interactor {
         return CGPoint(x: windowRect[0] + x, y: windowRect[1] + y)
     }
 
-    public static func click(at point: CGPoint, modifiers: CGEventFlags = []) {
-        let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
-                           mouseCursorPosition: point, mouseButton: .left)
-        let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
-                         mouseCursorPosition: point, mouseButton: .left)
-        applyModifiers(down, modifiers)
-        applyModifiers(up, modifiers)
-        down?.post(tap: .cghidEventTap)
-        usleep(50_000)
-        up?.post(tap: .cghidEventTap)
-        releaseModifiers(modifiers)
+    public static func click(at point: CGPoint, modifiers: CGEventFlags = [],
+                             target: PointerTarget? = nil, io: PointerIO = SystemPointer()) throws {
+        try press(.left, count: 1, at: point, modifiers: modifiers, target: target, io: io)
     }
 
-    public static func doubleClick(at point: CGPoint, modifiers: CGEventFlags = []) {
-        let down1 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
-                            mouseCursorPosition: point, mouseButton: .left)
-        down1?.setIntegerValueField(.mouseEventClickState, value: 1)
-        applyModifiers(down1, modifiers)
-        down1?.post(tap: .cghidEventTap)
-        usleep(50_000)
-
-        let up1 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
-                          mouseCursorPosition: point, mouseButton: .left)
-        up1?.setIntegerValueField(.mouseEventClickState, value: 1)
-        applyModifiers(up1, modifiers)
-        up1?.post(tap: .cghidEventTap)
-        usleep(50_000)
-
-        let down2 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
-                            mouseCursorPosition: point, mouseButton: .left)
-        down2?.setIntegerValueField(.mouseEventClickState, value: 2)
-        applyModifiers(down2, modifiers)
-        down2?.post(tap: .cghidEventTap)
-        usleep(50_000)
-
-        let up2 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
-                          mouseCursorPosition: point, mouseButton: .left)
-        up2?.setIntegerValueField(.mouseEventClickState, value: 2)
-        applyModifiers(up2, modifiers)
-        up2?.post(tap: .cghidEventTap)
-        releaseModifiers(modifiers)
+    public static func doubleClick(at point: CGPoint, modifiers: CGEventFlags = [],
+                                   target: PointerTarget? = nil, io: PointerIO = SystemPointer()) throws {
+        try press(.left, count: 2, at: point, modifiers: modifiers, target: target, io: io)
     }
 
-    public static func rightClick(at point: CGPoint, modifiers: CGEventFlags = []) {
-        let down = CGEvent(mouseEventSource: nil, mouseType: .rightMouseDown,
-                           mouseCursorPosition: point, mouseButton: .right)
-        let up = CGEvent(mouseEventSource: nil, mouseType: .rightMouseUp,
-                         mouseCursorPosition: point, mouseButton: .right)
-        applyModifiers(down, modifiers)
-        applyModifiers(up, modifiers)
-        down?.post(tap: .cghidEventTap)
-        usleep(50_000)
-        up?.post(tap: .cghidEventTap)
-        releaseModifiers(modifiers)
+    public static func rightClick(at point: CGPoint, modifiers: CGEventFlags = [],
+                                  target: PointerTarget? = nil, io: PointerIO = SystemPointer()) throws {
+        try press(.right, count: 1, at: point, modifiers: modifiers, target: target, io: io)
     }
 
-    public static func middleClick(at point: CGPoint, modifiers: CGEventFlags = []) {
-        let down = CGEvent(mouseEventSource: nil, mouseType: .otherMouseDown,
-                           mouseCursorPosition: point, mouseButton: .center)
-        let up = CGEvent(mouseEventSource: nil, mouseType: .otherMouseUp,
-                         mouseCursorPosition: point, mouseButton: .center)
-        applyModifiers(down, modifiers)
-        applyModifiers(up, modifiers)
-        down?.post(tap: .cghidEventTap)
-        usleep(50_000)
-        up?.post(tap: .cghidEventTap)
-        releaseModifiers(modifiers)
+    public static func middleClick(at point: CGPoint, modifiers: CGEventFlags = [],
+                                   target: PointerTarget? = nil, io: PointerIO = SystemPointer()) throws {
+        try press(.center, count: 1, at: point, modifiers: modifiers, target: target, io: io)
+    }
+
+    /// Clicks `count` times. With a target, every press is checked just before it is sent:
+    /// real input goes to whatever window is at the point, not to the target.
+    static func press(_ button: CGMouseButton, count: Int, at point: CGPoint,
+                      modifiers: CGEventFlags, target: PointerTarget?, io: PointerIO) throws {
+        let down: CGEventType, up: CGEventType
+        switch button {
+        case .left: (down, up) = (.leftMouseDown, .leftMouseUp)
+        case .right: (down, up) = (.rightMouseDown, .rightMouseUp)
+        default: (down, up) = (.otherMouseDown, .otherMouseUp)
+        }
+        defer { releaseModifiers(modifiers) }
+        for n in 1...count {
+            if let target = target {
+                // The second press too: the first one may have opened a popup over the point.
+                let hit = io.window(at: point)
+                guard hit?.id == target.windowID else {
+                    throw SnapError.interactFailed(
+                        "the point is \(hit.map { "covered by \($0.name)" } ?? "outside the window"), click stopped")
+                }
+            }
+            guard io.post(down, at: point, button: button, clickState: Int64(n),
+                          delta: .zero, modifiers: modifiers) else {
+                throw SnapError.interactFailed("the press event was not created")
+            }
+            io.sleep(ms: 50)
+            guard io.post(up, at: point, button: button, clickState: Int64(n),
+                          delta: .zero, modifiers: modifiers) else {
+                throw SnapError.interactFailed("the release event was not created, the button may be held")
+            }
+            if n < count { io.sleep(ms: 50) }
+        }
     }
 
     public static func hover(at point: CGPoint) {
@@ -82,8 +66,11 @@ public struct Interactor {
             .post(tap: .cghidEventTap)
     }
 
-    public static func typeText(_ text: String, at point: CGPoint) {
-        click(at: point)
+    /// Clicks at the point, then types. With a target, a covered point stops before the click:
+    /// the click would focus the other window, and the text would go there.
+    public static func typeText(_ text: String, at point: CGPoint,
+                                target: PointerTarget? = nil, io: PointerIO = SystemPointer()) throws {
+        try click(at: point, target: target, io: io)
         usleep(100_000)
         for char in text {
             let chars = Array(String(char).utf16)
@@ -105,62 +92,96 @@ public struct Interactor {
         CGEvent(source: nil)?.location ?? .zero
     }
 
+    /// How far the cursor may be from the start point before the press, in points.
+    static let cursorTolerance: CGFloat = 2
+
     /// Left drag from `from` to `to` (screen points). Moves the real cursor and puts it back.
-    /// `inFront` is called before the press, during the hold and before every step; when it
-    /// throws, the button is released and the error goes up.
+    ///
+    /// Before the press the cursor must be on `from` with the target window under it. Before
+    /// every step the next point must be inside the target's frame. Before the release the
+    /// window under the cursor must belong to the target's app: Bitwig's drag image is another
+    /// window of the same app and must not stop the drag. `inFront` is called before the press,
+    /// during the hold and before every step. On a stop the button is released in the last
+    /// place that was over the app, and the error goes up (exit 3).
     public static func drag(from: CGPoint, to: CGPoint, steps: Int, holdMs: Int,
-                            modifiers: CGEventFlags = [],
+                            modifiers: CGEventFlags = [], target: PointerTarget,
+                            io: PointerIO = SystemPointer(),
                             inFront: () throws -> Void) throws {
         let log = ProcessInfo.processInfo.environment["H2T_SNAP_DRAG_LOG"] == "1"
-        let cursor = cursorPosition()
+        let cursor = io.cursor()
         defer {
-            usleep(50_000)
-            CGWarpMouseCursorPosition(cursor)
+            io.sleep(ms: 50)
+            io.warp(cursor)
         }
-        hover(at: from)
-        usleep(50_000)
+        func stop(_ reason: String) -> SnapError { .interactFailed("\(reason), drag stopped") }
+        func post(_ type: CGEventType, at point: CGPoint, delta: CGPoint = .zero) -> Bool {
+            io.post(type, at: point, button: .left, clickState: 1, delta: delta, modifiers: modifiers)
+        }
+
+        _ = post(.mouseMoved, at: from)
+        io.sleep(ms: 50)
         try inFront()
-
-        func post(_ type: CGEventType, at point: CGPoint, dx: Double = 0, dy: Double = 0) {
-            guard let e = CGEvent(mouseEventSource: nil, mouseType: type,
-                                  mouseCursorPosition: point, mouseButton: .left) else { return }
-            e.setIntegerValueField(.mouseEventClickState, value: 1)
-            // Apps that hide the cursor while a knob turns read these fields, not the position.
-            e.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx))
-            e.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy))
-            applyModifiers(e, modifiers)
-            e.post(tap: .cghidEventTap)
+        let start = io.cursor()
+        if max(abs(start.x - from.x), abs(start.y - from.y)) > cursorTolerance {
+            throw stop("the mouse was moved")
+        }
+        guard io.window(at: start)?.id == target.windowID else {
+            throw stop("another window is under the cursor")
+        }
+        var places = [start]
+        func isSafe(_ p: CGPoint) -> Bool { io.window(at: p)?.pid == target.pid }
+        func overApp() -> Bool {
+            let p = io.cursor()
+            guard isSafe(p) else { return false }
+            places.append(p)
+            return true
         }
 
-        post(.leftMouseDown, at: from)
-        defer {
-            post(.leftMouseUp, at: cursorPosition())
-            releaseModifiers(modifiers)
-        }
-        var waited = 0
-        while waited < holdMs {
-            try inFront()
-            let chunk = min(20, holdMs - waited)
-            usleep(useconds_t(chunk * 1000))
-            waited += chunk
-        }
-        var done = CGPoint.zero
-        for i in 1...steps {
-            try inFront()
-            let next = CGPoint(x: ((to.x - from.x) * Double(i) / Double(steps)).rounded(),
-                               y: ((to.y - from.y) * Double(i) / Double(steps)).rounded())
-            let dx = next.x - done.x, dy = next.y - done.y
-            // Step from the current position: some apps (Bitwig knobs on Windows) pull the
-            // cursor back after every move, and absolute positions would then add up.
-            let current = cursorPosition()
-            post(.leftMouseDragged, at: CGPoint(x: current.x + dx, y: current.y + dy), dx: dx, dy: dy)
-            done = next
-            usleep(20_000)
-            if log {
-                let p = cursorPosition()
-                print("step \(i): cursor \(Int(p.x)),\(Int(p.y))", to: &standardError)
+        guard post(.leftMouseDown, at: start) else { throw stop("the press event was not created") }
+        var failure: Error?
+        do {
+            var waited = 0
+            while waited < holdMs {
+                try inFront()
+                let chunk = min(20, holdMs - waited)
+                io.sleep(ms: chunk)
+                waited += chunk
             }
+            var done = CGPoint.zero
+            for i in 1...steps {
+                try inFront()
+                _ = overApp()
+                let next = CGPoint(x: ((to.x - from.x) * Double(i) / Double(steps)).rounded(),
+                                   y: ((to.y - from.y) * Double(i) / Double(steps)).rounded())
+                let delta = CGPoint(x: next.x - done.x, y: next.y - done.y)
+                // Step from the current position: some apps (Bitwig knobs on Windows) pull the
+                // cursor back after every move, and absolute positions would then add up.
+                let current = io.cursor()
+                let point = CGPoint(x: current.x + delta.x, y: current.y + delta.y)
+                guard target.frame.contains(point) else { throw stop("the cursor left the window") }
+                _ = post(.leftMouseDragged, at: point, delta: delta)
+                done = next
+                io.sleep(ms: 20)
+                if log {
+                    let p = io.cursor()
+                    print("step \(i): cursor \(Int(p.x)),\(Int(p.y))", to: &standardError)
+                }
+            }
+            try inFront()
+            if !overApp() { throw stop("another app is under the cursor") }
+        } catch {
+            failure = error
         }
+        if !overApp() {
+            // A release over another app could drop something into it.
+            let safe = places.last(where: isSafe) ?? places[0]
+            _ = post(.leftMouseDragged, at: safe)
+            io.sleep(ms: 20)
+        }
+        let released = post(.leftMouseUp, at: io.cursor())
+        releaseModifiers(modifiers)
+        if let failure = failure { throw failure }
+        if !released { throw stop("the release event was not created, the button may be held") }
     }
 
     /// Event flags for the modifier flags of the CLI.
@@ -171,11 +192,6 @@ public struct Interactor {
         if alt { flags.insert(.maskAlternate) }
         if cmd { flags.insert(.maskCommand) }
         return flags
-    }
-
-    private static func applyModifiers(_ event: CGEvent?, _ modifiers: CGEventFlags) {
-        guard let event = event else { return }
-        event.flags = event.flags.union(modifiers)
     }
 
     /// macOS takes the flags of a posted event as the keys held down, until the next event.

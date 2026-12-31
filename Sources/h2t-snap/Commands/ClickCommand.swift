@@ -50,7 +50,8 @@ struct ClickCommand: ParsableCommand {
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
             if handleDryRun(options.dryRun, action: "click", x: options.x, y: options.y, window: win, screenPoint: point) { return }
-            Interactor.click(at: point, modifiers: options.modifiers)
+            try Interactor.click(at: point, modifiers: options.modifiers,
+                               target: WindowManager.pointerTarget(win))
         } catch let e as SnapError {
             throw ExitCode(snapError: e)
         }
@@ -69,7 +70,8 @@ struct DClickCommand: ParsableCommand {
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
             if handleDryRun(options.dryRun, action: "dclick", x: options.x, y: options.y, window: win, screenPoint: point) { return }
-            Interactor.doubleClick(at: point, modifiers: options.modifiers)
+            try Interactor.doubleClick(at: point, modifiers: options.modifiers,
+                               target: WindowManager.pointerTarget(win))
         } catch let e as SnapError {
             throw ExitCode(snapError: e)
         }
@@ -88,7 +90,8 @@ struct RClickCommand: ParsableCommand {
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
             if handleDryRun(options.dryRun, action: "rclick", x: options.x, y: options.y, window: win, screenPoint: point) { return }
-            Interactor.rightClick(at: point, modifiers: options.modifiers)
+            try Interactor.rightClick(at: point, modifiers: options.modifiers,
+                               target: WindowManager.pointerTarget(win))
         } catch let e as SnapError {
             throw ExitCode(snapError: e)
         }
@@ -107,7 +110,8 @@ struct MClickCommand: ParsableCommand {
             let win = try resolveWindow(windowId: options.windowId, title: options.title)
             let point = Interactor.toScreenPoint(x: options.x, y: options.y, windowRect: win.rect)
             if handleDryRun(options.dryRun, action: "mclick", x: options.x, y: options.y, window: win, screenPoint: point) { return }
-            Interactor.middleClick(at: point, modifiers: options.modifiers)
+            try Interactor.middleClick(at: point, modifiers: options.modifiers,
+                               target: WindowManager.pointerTarget(win))
         } catch let e as SnapError {
             throw ExitCode(snapError: e)
         }

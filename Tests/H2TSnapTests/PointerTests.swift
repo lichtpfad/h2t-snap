@@ -1,0 +1,161 @@
+import CoreGraphics
+import XCTest
+@testable import h2t_snap
+
+/// A screen and a mouse for the tests. Mouse events move the cursor, as on a real Mac.
+final class FakePointer: PointerIO {
+    var position: CGPoint
+    var windowAt: (CGPoint) -> ScreenHit?
+    /// Called after every posted event, with the events so far: lets a test change the screen.
+    var afterPost: (FakePointer) -> Void = { _ in }
+    var failRelease = false
+    private(set) var events: [(type: CGEventType, at: CGPoint)] = []
+
+    init(at position: CGPoint, windowAt: @escaping (CGPoint) -> ScreenHit?) {
+        self.position = position
+        self.windowAt = windowAt
+    }
+
+    func cursor() -> CGPoint { position }
+    func window(at point: CGPoint) -> ScreenHit? { windowAt(point) }
+    func post(_ type: CGEventType, at point: CGPoint, button: CGMouseButton,
+              clickState: Int64, delta: CGPoint, modifiers: CGEventFlags) -> Bool {
+        if failRelease && type == .leftMouseUp { return false }
+        position = point
+        events.append((type, point))
+        afterPost(self)
+        return true
+    }
+    func warp(_ point: CGPoint) { position = point }
+    func sleep(ms: Int) {}
+
+    func count(_ type: CGEventType) -> Int { events.filter { $0.type == type }.count }
+    var presses: Int { events.filter { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) }.count }
+    var release: CGPoint? { events.last(where: { $0.type == .leftMouseUp })?.at }
+}
+
+final class PointerTests: XCTestCase {
+
+    let target = PointerTarget(windowID: 10, pid: 100, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+    let targetHit = ScreenHit(id: 10, pid: 100, name: "Bitwig Studio")
+    let otherApp = ScreenHit(id: 20, pid: 200, name: "Finder")
+    let dragImage = ScreenHit(id: 11, pid: 100, name: "Bitwig Studio")
+
+    /// The target fills its frame; nothing outside it.
+    func screen() -> (CGPoint) -> ScreenHit? {
+        { [target, targetHit] p in target.frame.contains(p) ? targetHit : nil }
+    }
+
+    private func message(_ error: Error) -> String {
+        guard case .interactFailed(let m) = error as? SnapError else { return "\(error)" }
+        return m
+    }
+
+    private func drag(_ fake: FakePointer, from: CGPoint = CGPoint(x: 50, y: 50),
+                      to: CGPoint = CGPoint(x: 250, y: 150), steps: Int = 10) throws {
+        try Interactor.drag(from: from, to: to, steps: steps, holdMs: 40,
+                            target: target, io: fake, inFront: {})
+    }
+
+    // MARK: - Clicks: defect 1
+
+    func testClickIsNotSentWhenAWindowCoversThePoint() {
+        let fake = FakePointer(at: .zero) { [otherApp] _ in otherApp }
+        for press in [Interactor.click, Interactor.doubleClick, Interactor.rightClick, Interactor.middleClick] {
+            XCTAssertThrowsError(try press(CGPoint(x: 50, y: 50), [], target, fake)) { error in
+                XCTAssertTrue(message(error).contains("covered by Finder"), message(error))
+            }
+        }
+        XCTAssertTrue(fake.events.isEmpty)
+    }
+
+    func testTypeIsNotSentWhenAWindowCoversThePoint() {
+        let fake = FakePointer(at: .zero) { [otherApp] _ in otherApp }
+        // The click comes first, so a stop there also means no key was typed.
+        XCTAssertThrowsError(try Interactor.typeText("hello", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
+            XCTAssertTrue(message($0).contains("covered by Finder"), message($0))
+        }
+        XCTAssertTrue(fake.events.isEmpty)
+    }
+
+    func testSecondPressOfADoubleClickIsCheckedToo() {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        // The first click opens a popup of another app over the point.
+        fake.afterPost = { [otherApp] f in
+            if f.count(.leftMouseUp) == 1 { f.windowAt = { _ in otherApp } }
+        }
+        XCTAssertThrowsError(try Interactor.doubleClick(at: CGPoint(x: 50, y: 50), target: target, io: fake))
+        XCTAssertEqual(fake.presses, 1)
+        XCTAssertEqual(fake.count(.leftMouseUp), 1)
+    }
+
+    func testClickOnTheTargetIsSent() throws {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        try Interactor.doubleClick(at: CGPoint(x: 50, y: 50), target: target, io: fake)
+        XCTAssertEqual(fake.presses, 2)
+        XCTAssertEqual(fake.count(.leftMouseUp), 2)
+    }
+
+    // MARK: - Drag: defects 1, 2, 3
+
+    func testDragIsNotPressedWhenTheMouseMovedBeforeThePress() {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.afterPost = { f in
+            if f.events.last?.type == .mouseMoved { f.position = CGPoint(x: 120, y: 90) }
+        }
+        XCTAssertThrowsError(try drag(fake)) { XCTAssertTrue(message($0).contains("mouse was moved")) }
+        XCTAssertEqual(fake.presses, 0)
+    }
+
+    func testDragIsNotPressedWhenAWindowCoversTheStartAfterTheCheck() {
+        let fake = FakePointer(at: .zero) { [otherApp] _ in otherApp }
+        XCTAssertThrowsError(try drag(fake)) { XCTAssertTrue(message($0).contains("another window")) }
+        XCTAssertEqual(fake.presses, 0)
+    }
+
+    func testDragStopsWhenTheUserMovesTheMouseOutOfTheWindow() {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.afterPost = { f in
+            if f.count(.leftMouseDragged) == 3 && f.events.last?.type == .leftMouseDragged {
+                f.position = CGPoint(x: 395, y: 295)  // the user pulls the mouse to the corner
+            }
+        }
+        XCTAssertThrowsError(try drag(fake)) { XCTAssertTrue(message($0).contains("left the window")) }
+        XCTAssertNotNil(fake.release)
+        XCTAssertTrue(target.frame.contains(fake.release ?? .zero), "released outside: \(String(describing: fake.release))")
+    }
+
+    func testDragIsReleasedInASafePlaceWhenAnotherAppCoversTheEnd() {
+        let cover = CGRect(x: 200, y: 100, width: 100, height: 100)
+        let fake = FakePointer(at: .zero) { [target, targetHit, otherApp] p in
+            cover.contains(p) ? otherApp : (target.frame.contains(p) ? targetHit : nil)
+        }
+        XCTAssertThrowsError(try drag(fake)) { XCTAssertTrue(message($0).contains("another app")) }
+        let release = fake.release ?? .zero
+        XCTAssertFalse(cover.contains(release), "released over the other app at \(release)")
+        XCTAssertTrue(target.frame.contains(release))
+    }
+
+    func testDragImageOfTheSameAppDoesNotStopTheDrag() throws {
+        let image = CGRect(x: 240, y: 140, width: 30, height: 30)
+        let fake = FakePointer(at: .zero) { [target, targetHit, dragImage] p in
+            image.contains(p) ? dragImage : (target.frame.contains(p) ? targetHit : nil)
+        }
+        try drag(fake)
+        XCTAssertEqual(fake.release, CGPoint(x: 250, y: 150))
+    }
+
+    func testDragPutsTheCursorBack() throws {
+        let fake = FakePointer(at: CGPoint(x: 7, y: 8), windowAt: screen())
+        try drag(fake)
+        XCTAssertEqual(fake.position, CGPoint(x: 7, y: 8))
+    }
+
+    // MARK: - Defect 4
+
+    func testDragReportsAReleaseThatWasNotSent() {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.failRelease = true
+        XCTAssertThrowsError(try drag(fake)) { XCTAssertTrue(message($0).contains("release event")) }
+    }
+}

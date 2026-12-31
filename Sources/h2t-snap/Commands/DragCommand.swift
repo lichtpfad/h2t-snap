@@ -98,7 +98,8 @@ struct DragCommand: ParsableCommand {
             try WindowManager.bringToFront(pid: pid, rect: win.rect)
             usleep(200_000)
             // The window may have moved when it came to the front: read its place again.
-            let rect = try WindowManager.find(windowID: win.windowID).rect
+            let current = try WindowManager.find(windowID: win.windowID)
+            let rect = current.rect
             let from = Interactor.toScreenPoint(x: start.x, y: start.y, windowRect: rect)
             let to = Interactor.toScreenPoint(x: end.x, y: end.y, windowRect: rect)
             for (p, screen) in [(start, from), (end, to)] {
@@ -108,7 +109,8 @@ struct DragCommand: ParsableCommand {
                 }
             }
             try Interactor.drag(from: from, to: to, steps: steps, holdMs: holdMs,
-                                modifiers: Interactor.modifierFlags(ctrl: ctrl, shift: shift, alt: alt, cmd: cmd)) {
+                                modifiers: Interactor.modifierFlags(ctrl: ctrl, shift: shift, alt: alt, cmd: cmd),
+                                target: WindowManager.pointerTarget(current)) {
                 // The window, not the app: a second window of the same app must stop the drag too.
                 if WindowManager.frontWindowID() != win.windowID {
                     throw SnapError.interactFailed("another window is in front, drag stopped")
