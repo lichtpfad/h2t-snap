@@ -10,6 +10,8 @@ final class FakePointer: PointerIO {
     var afterPost: (FakePointer) -> Void = { _ in }
     var failRelease = false
     private(set) var events: [(type: CGEventType, at: CGPoint)] = []
+    /// Releases, pauses and key releases in the order they happened.
+    private(set) var log: [String] = []
 
     init(at position: CGPoint, windowAt: @escaping (CGPoint) -> ScreenHit?) {
         self.position = position
@@ -23,11 +25,13 @@ final class FakePointer: PointerIO {
         if failRelease && type == .leftMouseUp { return false }
         position = point
         events.append((type, point))
+        if [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type) { log.append("button up") }
         afterPost(self)
         return true
     }
     func warp(_ point: CGPoint) { position = point }
-    func sleep(ms: Int) {}
+    func sleep(ms: Int) { log.append("sleep \(ms)") }
+    func releaseKeys() { log.append("keys up") }
 
     func count(_ type: CGEventType) -> Int { events.filter { $0.type == type }.count }
     var presses: Int { events.filter { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) }.count }
@@ -149,6 +153,30 @@ final class PointerTests: XCTestCase {
         let fake = FakePointer(at: CGPoint(x: 7, y: 8), windowAt: screen())
         try drag(fake)
         XCTAssertEqual(fake.position, CGPoint(x: 7, y: 8))
+    }
+
+    // MARK: - Keys stay down until the app has handled the release (#41)
+
+    func testDragLetsTheKeysGoOnlyAfterAPauseAfterTheRelease() throws {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        try Interactor.drag(from: CGPoint(x: 50, y: 50), to: CGPoint(x: 250, y: 150), steps: 10, holdMs: 40,
+                            modifiers: .maskAlternate, target: target, io: fake, inFront: {})
+        let up = try XCTUnwrap(fake.log.lastIndex(of: "button up"))
+        XCTAssertEqual(Array(fake.log[up...].prefix(3)), ["button up", "sleep \(Interactor.keyReleaseDelayMs)", "keys up"])
+        XCTAssertGreaterThanOrEqual(Interactor.keyReleaseDelayMs, 50)
+    }
+
+    func testClickLetsTheKeysGoOnlyAfterAPauseAfterTheRelease() throws {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        try Interactor.click(at: CGPoint(x: 50, y: 50), modifiers: .maskCommand, target: target, io: fake)
+        let up = try XCTUnwrap(fake.log.lastIndex(of: "button up"))
+        XCTAssertEqual(Array(fake.log[up...].prefix(3)), ["button up", "sleep \(Interactor.keyReleaseDelayMs)", "keys up"])
+    }
+
+    func testNoKeyEventWithoutModifiers() throws {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        try Interactor.click(at: CGPoint(x: 50, y: 50), target: target, io: fake)
+        XCTAssertFalse(fake.log.contains("keys up"))
     }
 
     // MARK: - Defect 4

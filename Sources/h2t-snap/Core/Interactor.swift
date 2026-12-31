@@ -37,7 +37,7 @@ public struct Interactor {
         case .right: (down, up) = (.rightMouseDown, .rightMouseUp)
         default: (down, up) = (.otherMouseDown, .otherMouseUp)
         }
-        defer { releaseModifiers(modifiers) }
+        defer { releaseModifiers(modifiers, io) }
         for n in 1...count {
             if let target = target {
                 // The second press too: the first one may have opened a popup over the point.
@@ -179,7 +179,7 @@ public struct Interactor {
             io.sleep(ms: 20)
         }
         let released = post(.leftMouseUp, at: io.cursor())
-        releaseModifiers(modifiers)
+        releaseModifiers(modifiers, io)
         if let failure = failure { throw failure }
         if !released { throw stop("the release event was not created, the button may be held") }
     }
@@ -194,15 +194,16 @@ public struct Interactor {
         return flags
     }
 
+    /// How long the keys stay down after the button is released, in ms. Bitwig reads the keys
+    /// when it handles the release: without the pause a drag with Option moved the clip in 5 of
+    /// 5 runs, with 50 ms it copied it in 5 of 5 (#41).
+    static let keyReleaseDelayMs = 50
+
     /// macOS takes the flags of a posted event as the keys held down, until the next event.
-    /// Post one plain event, so no modifier stays down after the command.
-    private static func releaseModifiers(_ modifiers: CGEventFlags) {
-        guard !modifiers.isEmpty,
-              let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                                  mouseCursorPosition: cursorPosition(), mouseButton: .left)
-        else { return }
-        // A new event starts with the keys held now, the modifiers included: clear them.
-        event.flags = []
-        event.post(tap: .cghidEventTap)
+    /// Wait until the app has handled the release, then let the keys go.
+    private static func releaseModifiers(_ modifiers: CGEventFlags, _ io: PointerIO) {
+        guard !modifiers.isEmpty else { return }
+        io.sleep(ms: keyReleaseDelayMs)
+        io.releaseKeys()
     }
 }
