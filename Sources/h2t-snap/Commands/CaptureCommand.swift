@@ -16,7 +16,8 @@ struct CaptureCommand: AsyncParsableCommand {
     @Flag(name: .long, help: "Capture full screen")
     var screen = false
 
-    @Option(name: .long, help: "Display index (1-based)")
+    // --monitor as on Windows; --display is the older macOS name, kept for existing callers.
+    @Option(name: [.customLong("monitor"), .customLong("display")], help: "Screen index (1-based)")
     var display: Int = 1
 
     @Option(name: [.short, .long], help: "Output file path")

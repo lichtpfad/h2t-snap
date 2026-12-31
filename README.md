@@ -175,8 +175,7 @@ h2t-snap capture --title "App Name"        # by title substring
 h2t-snap capture --hwnd 12345              # by exact handle (Windows)
 h2t-snap capture --window-id 12345        # by exact handle (macOS)
 h2t-snap capture --screen                  # full primary screen
-h2t-snap capture --screen --monitor 2      # specific monitor (Windows)
-h2t-snap capture --screen --display 2      # specific display (macOS)
+h2t-snap capture --screen --monitor 2      # specific monitor (macOS also takes --display)
 h2t-snap capture --title "App" -o out.png  # custom output path
 h2t-snap capture --title "App" --json      # JSON metadata
 h2t-snap capture --title "App" --ttl 0     # disable auto-cleanup
