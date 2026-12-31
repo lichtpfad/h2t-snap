@@ -42,7 +42,11 @@ public struct Restorer {
         // The window with the same frame; an untitled one too. Taking the app's only titled
         // window restored another window when the id was of an untitled one (M16).
         let candidates = targets(includingUntitled: true).filter { $0.app.processIdentifier == win.pid }
-        let framed = candidates.filter { frame(of: $0.element).map { WindowManager.isSameFrame($0, win.bounds) } ?? false }
+        // Same frame, and not a known different title: two maximized windows share a frame.
+        let framed = candidates.filter { candidate in
+            guard let f = frame(of: candidate.element), WindowManager.isSameFrame(f, win.bounds) else { return false }
+            return win.name.isEmpty || candidate.title.isEmpty || candidate.title == win.name
+        }
         if framed.count == 1 { return framed[0] }
         let named = (framed.isEmpty ? candidates : framed).filter { !win.name.isEmpty && $0.title == win.name }
         guard named.count == 1 else { throw notFound }
@@ -160,7 +164,9 @@ public struct Restorer {
         return infoList.compactMap { info in
             guard let windowID = info[kCGWindowNumber as String] as? UInt32,
                   let pid = info[kCGWindowOwnerPID as String] as? pid_t,
-                  WindowManager.isAppLayer(info[kCGWindowLayer as String] as? Int ?? 0) else { return nil }
+                  WindowManager.isAppLayer(info[kCGWindowLayer as String] as? Int ?? 0),
+                  // An invisible overlay is not what the user sees, as in WindowManager.windowAt.
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0 else { return nil }
             var bounds = CGRect.zero
             if let dict = info[kCGWindowBounds as String] as? [String: Any] {
                 CGRectMakeWithDictionaryRepresentation(dict as CFDictionary, &bounds)

@@ -141,6 +141,16 @@ public struct WindowManager {
             as? CGWindowID
     }
 
+    /// Pid of the app that gets the keys, through Accessibility: NSWorkspace needs a run loop
+    /// to notice a change, and a command line tool has none.
+    public static func frontmostAppPID() -> pid_t? {
+        var app: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString,
+                                            &app) == .success, let app = app else { return nil }
+        var pid: pid_t = 0
+        return AXUIElementGetPid(app as! AXUIElement, &pid) == .success ? pid : nil
+    }
+
     /// Frames from Accessibility and from the window list may differ by rounding.
     static func isSameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1
