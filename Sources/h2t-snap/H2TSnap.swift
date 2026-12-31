@@ -6,7 +6,7 @@ struct H2TSnap: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "h2t-snap",
         abstract: "Screenshot & interact utility for AI agents (macOS)",
-        version: "0.2.1",
+        version: "0.3.0",
         subcommands: [
             ListCommand.self,
             CaptureCommand.self,
