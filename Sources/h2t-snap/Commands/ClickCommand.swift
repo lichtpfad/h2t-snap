@@ -38,11 +38,19 @@ struct InteractOptions: ParsableArguments {
     }
 }
 
+/// `--foreground` of the Windows clicks. On macOS the clicks always use the real mouse,
+/// so the flag is accepted and changes nothing: the same command line runs on both.
+struct ForegroundOption: ParsableArguments {
+    @Flag(name: .long, help: "Windows: bring the window to the front and use the real mouse; agents ask the user first, it takes over the mouse. macOS: no effect, clicks always use the real mouse")
+    var foreground = false
+}
+
 struct ClickCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "click", abstract: "Left click at position"
     )
     @OptionGroup var options: InteractOptions
+    @OptionGroup var foreground: ForegroundOption
     func run() throws {
         do {
             try Permissions.requireAccessibility()
@@ -63,6 +71,7 @@ struct DClickCommand: ParsableCommand {
         commandName: "dclick", abstract: "Double click at position"
     )
     @OptionGroup var options: InteractOptions
+    @OptionGroup var foreground: ForegroundOption
     func run() throws {
         do {
             try Permissions.requireAccessibility()
@@ -83,6 +92,7 @@ struct RClickCommand: ParsableCommand {
         commandName: "rclick", abstract: "Right click at position"
     )
     @OptionGroup var options: InteractOptions
+    @OptionGroup var foreground: ForegroundOption
     func run() throws {
         do {
             try Permissions.requireAccessibility()
@@ -103,6 +113,7 @@ struct MClickCommand: ParsableCommand {
         commandName: "mclick", abstract: "Middle click at position"
     )
     @OptionGroup var options: InteractOptions
+    @OptionGroup var foreground: ForegroundOption
     func run() throws {
         do {
             try Permissions.requireAccessibility()
