@@ -1,27 +1,32 @@
 import Foundation
 
 public struct Cleanup {
-    public static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "bmp"]
-
+    /// Deletes this program's own old screenshots: regular files named `snap_*.png`, as
+    /// `Capturer` names them. Other files in the folder stay, also a `-o` file saved there and
+    /// a folder whose name ends in `.png`. A file that is gone or cannot be deleted is skipped.
     @discardableResult
     public static func cleanOld(directory: URL, ttlMinutes: Int) -> Int {
         guard ttlMinutes > 0 else { return 0 }
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
-        ) else { return 0 }
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
+        guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else {
+            return 0
+        }
 
         let cutoff = Date().addingTimeInterval(-Double(ttlMinutes) * 60)
         var deleted = 0
 
-        for file in files {
-            guard imageExtensions.contains(file.pathExtension.lowercased()) else { continue }
-            guard let attrs = try? file.resourceValues(forKeys: [.contentModificationDateKey]),
-                  let modified = attrs.contentModificationDate,
+        for file in files where isOwnScreenshot(file.lastPathComponent) {
+            guard let values = try? file.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true, values.isSymbolicLink != true,
+                  let modified = values.contentModificationDate,
                   modified < cutoff else { continue }
-            try? fm.removeItem(at: file)
-            deleted += 1
+            if (try? fm.removeItem(at: file)) != nil { deleted += 1 }
         }
         return deleted
+    }
+
+    static func isOwnScreenshot(_ name: String) -> Bool {
+        name.hasPrefix("snap_") && name.hasSuffix(".png")
     }
 }

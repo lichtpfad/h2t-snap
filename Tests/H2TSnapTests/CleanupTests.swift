@@ -18,7 +18,7 @@ final class CleanupTests: XCTestCase {
     }
 
     func testCleanOldDeletesExpiredFiles() throws {
-        let oldFile = tempDir.appendingPathComponent("old_snap.png")
+        let oldFile = tempDir.appendingPathComponent("snap_20261231_100000_000.png")
         try Data([0x89, 0x50]).write(to: oldFile)
         let twoHoursAgo = Date().addingTimeInterval(-7200)
         try FileManager.default.setAttributes(
@@ -31,7 +31,7 @@ final class CleanupTests: XCTestCase {
     }
 
     func testCleanOldKeepsRecentFiles() throws {
-        let recentFile = tempDir.appendingPathComponent("recent_snap.png")
+        let recentFile = tempDir.appendingPathComponent("snap_20261231_110000_000.png")
         try Data([0x89, 0x50]).write(to: recentFile)
 
         let deleted = Cleanup.cleanOld(directory: tempDir, ttlMinutes: 30)
@@ -53,7 +53,7 @@ final class CleanupTests: XCTestCase {
     }
 
     func testCleanOldZeroTTLSkips() throws {
-        let oldFile = tempDir.appendingPathComponent("snap.png")
+        let oldFile = tempDir.appendingPathComponent("snap_20261231_120000_000.png")
         try Data([0x89]).write(to: oldFile)
         let twoHoursAgo = Date().addingTimeInterval(-7200)
         try FileManager.default.setAttributes(
@@ -63,5 +63,41 @@ final class CleanupTests: XCTestCase {
         let deleted = Cleanup.cleanOld(directory: tempDir, ttlMinutes: 0)
         XCTAssertEqual(deleted, 0)
         XCTAssertTrue(FileManager.default.fileExists(atPath: oldFile.path))
+    }
+
+    // MARK: - Only own files (#50, M7)
+
+    private func old(_ url: URL) throws {
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-7200)],
+                                              ofItemAtPath: url.path)
+    }
+
+    func testCleanOldKeepsImagesThatAreNotOwnScreenshots() throws {
+        let photo = tempDir.appendingPathComponent("user-photo.png")
+        let jpeg = tempDir.appendingPathComponent("snap_x.jpg")
+        for f in [photo, jpeg] { try Data([0x89]).write(to: f); try old(f) }
+        XCTAssertEqual(Cleanup.cleanOld(directory: tempDir, ttlMinutes: 30), 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: photo.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: jpeg.path))
+    }
+
+    func testCleanOldKeepsAFolderNamedLikeAScreenshot() throws {
+        let folder = tempDir.appendingPathComponent("snap_folder.png")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let inside = folder.appendingPathComponent("inside.txt")
+        try Data("x".utf8).write(to: inside)
+        try old(folder)
+        XCTAssertEqual(Cleanup.cleanOld(directory: tempDir, ttlMinutes: 30), 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: inside.path))
+    }
+
+    func testCleanOldKeepsALinkNamedLikeAScreenshot() throws {
+        let elsewhere = tempDir.appendingPathComponent("precious.png")
+        try Data([0x89]).write(to: elsewhere)
+        try old(elsewhere)
+        let link = tempDir.appendingPathComponent("snap_link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: elsewhere)
+        XCTAssertEqual(Cleanup.cleanOld(directory: tempDir, ttlMinutes: 30), 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: elsewhere.path))
     }
 }
