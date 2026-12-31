@@ -141,14 +141,19 @@ public struct WindowManager {
             as? CGWindowID
     }
 
-    /// Pid of the app that gets the keys, through Accessibility: NSWorkspace needs a run loop
-    /// to notice a change, and a command line tool has none.
+    /// Pid of the app that gets the keys. Through Accessibility first: NSWorkspace needs a run
+    /// loop to notice a change, and a command line tool has none. Bitwig gives no answer to the
+    /// system-wide question, so then the owner of the front visible app window decides.
     public static func frontmostAppPID() -> pid_t? {
         var app: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString,
-                                            &app) == .success, let app = app else { return nil }
-        var pid: pid_t = 0
-        return AXUIElementGetPid(app as! AXUIElement, &pid) == .success ? pid : nil
+        if AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString,
+                                         &app) == .success, let app = app {
+            var pid: pid_t = 0
+            if AXUIElementGetPid(app as! AXUIElement, &pid) == .success { return pid }
+        }
+        return onScreen().first(where: {
+            isAppLayer($0[kCGWindowLayer as String] as? Int ?? 0) && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0
+        })?[kCGWindowOwnerPID as String] as? pid_t
     }
 
     /// Frames from Accessibility and from the window list may differ by rounding.
