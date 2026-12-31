@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -106,22 +107,30 @@ public struct WindowManager {
     /// The topmost visible window at a screen point, on any layer: a window that stays
     /// on top covers the point too. Nil if nothing is there.
     public static func windowAt(_ point: CGPoint) -> ScreenHit? {
-        // Skipped: the cursor, listed as a small window on the cursor layer, and the Dock,
-        // which keeps a transparent window over the whole screen. A visible Dock over the
-        // point is therefore not caught.
+        // Skipped: the cursor, listed as a small window on the cursor layer, and the apps that
+        // keep a transparent window over the whole screen (see `isSeeThroughOverlay`). A
+        // visible Dock or notification over the point is therefore not caught.
         let cursorLayer = Int(CGWindowLevelForKey(.cursorWindow))
         for info in onScreen() {
             let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
             let layer = info[kCGWindowLayer as String] as? Int ?? 0
             let owner = info[kCGWindowOwnerName as String] as? String
-            guard alpha > 0, layer < cursorLayer, owner != "Dock", bounds(info).contains(point),
+            let pid = info[kCGWindowOwnerPID as String] as? pid_t ?? 0
+            guard alpha > 0, layer < cursorLayer, bounds(info).contains(point),
+                  !isSeeThroughOverlay(bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier),
                   let id = info[kCGWindowNumber as String] as? CGWindowID else { continue }
             let name = owner ?? "?"
             let title = info[kCGWindowName as String] as? String ?? ""
-            let pid = info[kCGWindowOwnerPID as String] as? pid_t ?? 0
             return ScreenHit(id: id, pid: pid, name: title.isEmpty ? name : "\(name) — \(title)")
         }
         return nil
+    }
+
+    /// The Dock and, while a notification is shown, Notification Centre keep a transparent
+    /// window over the whole display; counting it would stop every press there. By bundle id:
+    /// the app names are localized ("Notification Center", "Notification Centre", ...).
+    static func isSeeThroughOverlay(bundleID: String?) -> Bool {
+        bundleID == "com.apple.dock" || bundleID == "com.apple.notificationcenterui"
     }
 
     /// The window as a target for real input: its id, its app and its frame on the screen.

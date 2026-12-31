@@ -68,4 +68,13 @@ final class WindowManagerTests: XCTestCase {
             XCTAssertEqual(win.index, i)
         }
     }
+
+    func testTheDockAndNotificationsDoNotCoverThePoint() {
+        // A shown notification put a transparent Notification Centre window over the whole
+        // display, and every click there stopped with "covered by Notification Centre".
+        XCTAssertTrue(WindowManager.isSeeThroughOverlay(bundleID: "com.apple.dock"))
+        XCTAssertTrue(WindowManager.isSeeThroughOverlay(bundleID: "com.apple.notificationcenterui"))
+        XCTAssertFalse(WindowManager.isSeeThroughOverlay(bundleID: "com.bitwig.BitwigStudio"))
+        XCTAssertFalse(WindowManager.isSeeThroughOverlay(bundleID: nil))
+    }
 }

@@ -295,7 +295,7 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 **macOS**
 - `type` checks the focus before every character. If another window takes the focus, the last character may still reach that window.
 - `type` stops if the click opens a field in a window of its own, such as a popover, or if the click moves the window.
-- A visible Dock over the point is not noticed by clicks, `type` and `drag`.
+- A visible Dock or notification over the point is not noticed by clicks, `type` and `drag`.
 - `hover` does not check what is at the point.
 - Several `capture` runs at the same moment may fail with exit code 2 ([#73](https://github.com/lichtpfad/h2t-snap/issues/73)). Run them one after another.
 - `restore` gives the focus back to the previous app, but not to the previous window of the same app.
