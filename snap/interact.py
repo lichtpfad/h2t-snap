@@ -135,12 +135,12 @@ def type_text(hwnd: int, x: int, y: int, text: str) -> None:
     time.sleep(CLICK_DELAY * 2)
     # WM_CHAR carries 16 bits: an emoji goes as two codes.
     codes = memoryview(text.encode("utf-16-le", "surrogatepass")).cast("H")
-    for code in codes:
+    for typed, code in enumerate(codes):
         try:
             win32gui.SendMessageTimeout(
                 hwnd, win32con.WM_CHAR, code, 0, win32con.SMTO_NORMAL, TYPE_TIMEOUT_MS)
         except win32gui.error:
-            _stop("the window does not answer")
+            _stop(f"the window does not answer after {typed} of {len(codes)} codes")
         time.sleep(0.01)
 
 
@@ -223,7 +223,8 @@ def _button_held(hwnd: int, x: int, y: int, down: int, up: int):
 
 def _bring_to_front(hwnd: int, *points: tuple[int, int]) -> None:
     """Bring the window to the front. Exit with code 3 if a point is not in it or is covered."""
-    _check_hwnd(hwnd)
+    for x, y in points:
+        _check_point(hwnd, x, y)
     try:
         win32gui.SetForegroundWindow(hwnd)
     except win32gui.error as e:
@@ -231,7 +232,6 @@ def _bring_to_front(hwnd: int, *points: tuple[int, int]) -> None:
         sys.exit(3)
     time.sleep(0.2)
     for x, y in points:
-        _check_point(hwnd, x, y)
         if not _is_window(win32gui.WindowFromPoint(win32gui.ClientToScreen(hwnd, (x, y))), hwnd):
             print(f"Error: ({x},{y}) is covered by another window", file=sys.stderr)
             sys.exit(3)

@@ -149,7 +149,7 @@ class TestTypeText:
             type_text(100, 50, 30, "abc")
         assert exc.value.code == 3
         assert gui.SendMessageTimeout.call_count == 2
-        assert "does not answer" in capsys.readouterr().err
+        assert "does not answer after 1 of 3 codes" in capsys.readouterr().err
 
     def test_type_brings_to_front(self, _mock_win32):
         from snap.interact import type_text
@@ -180,6 +180,7 @@ def test_nothing_is_sent_to_a_point_outside_the_window(_mock_win32, capsys, name
     assert exc.value.code == 3
     assert "outside the window (800x600)" in capsys.readouterr().err
     _mock_win32["gui"].PostMessage.assert_not_called()
+    _mock_win32["gui"].SetForegroundWindow.assert_not_called()
     _mock_win32["api"].mouse_event.assert_not_called()
 
 

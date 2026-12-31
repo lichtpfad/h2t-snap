@@ -34,7 +34,7 @@ def test_real_input_is_released(desktop, command, events):  # noqa: F811
     interrupt_at(desktop, *events)
     extra = ["--foreground"] if command != "drag" else []
     before = signal.getsignal(signal.SIGINT)
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(SystemExit, match="130"):
         run_cli(command, "--ctrl", "--shift", "--alt", *extra)
     kinds = [k for k, _ in desktop.log]
     assert released(desktop.log)
@@ -45,14 +45,14 @@ def test_real_input_is_released(desktop, command, events):  # noqa: F811
 
 def test_drag_stops_at_the_next_step(desktop):  # noqa: F811
     interrupt_at(desktop, "left-down")
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(SystemExit, match="130"):
         run_cli("drag")
     assert [k for k, _ in desktop.log] == ["move", "left-down", "left-up", "move"]
 
 
 def test_no_press_after_ctrl_c(desktop):  # noqa: F811
     interrupt_at(desktop, "keydown")
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(SystemExit, match="130"):
         run_cli("drag", "--ctrl")
     assert "left-down" not in [k for k, _ in desktop.log]
 
@@ -61,7 +61,7 @@ def test_no_press_after_ctrl_c(desktop):  # noqa: F811
     ("click", "L"), ("dclick", "L"), ("rclick", "R"), ("mclick", "M")])
 def test_background_click_is_released(desktop, command, button):  # noqa: F811
     desktop.gui.PostMessage.side_effect = lambda *_: ctrl_c()
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(SystemExit, match="130"):
         run_cli(command)
     con = sys.modules["win32con"]
     assert [c.args[1] for c in desktop.gui.PostMessage.call_args_list] == [

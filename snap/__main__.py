@@ -408,6 +408,9 @@ def main() -> None:
         commands[args.command](args)
     except SystemExit:
         raise
+    except KeyboardInterrupt:
+        print("Error: stopped by Ctrl+C", file=sys.stderr)
+        sys.exit(130)
     except Exception as e:
         print(f"Error: {type(e).__name__}: {e}", file=sys.stderr)
         sys.exit(2 if args.command in ("list", "capture") else 3)
