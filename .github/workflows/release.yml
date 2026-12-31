@@ -1,0 +1,79 @@
+# A tag vX.Y.Z builds both binaries, checks that each reports X.Y.Z, and attaches them to
+# the GitHub Release of that tag. The h2t-core:snap skill downloads them by these names:
+# h2t-snap-macos-arm64 and h2t-snap.exe.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "existing tag to build, e.g. v0.2.1"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  macos:
+    runs-on: macos-latest        # Apple Silicon; macos-14 is retired (2026-12-27)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - run: swift build -c release
+      - name: Version matches the tag
+        run: |
+          got="$(.build/release/h2t-snap --version)"
+          echo "binary: $got, tag: $TAG"
+          case "$got" in *"${TAG#v}"*) ;; *) exit 1 ;; esac
+      - run: cp .build/release/h2t-snap h2t-snap-macos-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: h2t-snap-macos-arm64
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[build]"
+      - run: python build.py
+      - name: Version matches the tag
+        shell: bash
+        run: |
+          got="$(dist/h2t-snap.exe --version)"
+          echo "binary: $got, tag: $TAG"
+          case "$got" in *"${TAG#v}"*) ;; *) exit 1 ;; esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/h2t-snap.exe
+
+  publish:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files="out/macos/h2t-snap-macos-arm64 out/windows/h2t-snap.exe"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $files --clobber
+          else
+            gh release create "$TAG" $files --title "h2t-snap $TAG" --generate-notes
+          fi

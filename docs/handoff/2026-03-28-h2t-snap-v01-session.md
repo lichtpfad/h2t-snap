@@ -24,7 +24,7 @@ Built a standalone 17 MB .exe for AI agents to capture screenshots and interact 
 - `__main__.py` — argparse CLI with 8 subcommands, UTF-8 safe output on Windows
 
 **Shipped:**
-- `h2t-snap.exe` in `C:/Users/stani/bin/` (PATH)
+- `h2t-snap.exe` in `~/bin/` (PATH)
 - GitHub Release v0.1.0 with .exe asset (repo now **private**: `lichtpfad/h2t-snap`)
 - Gist article: https://gist.github.com/lichtpfad/ce55cd6f5c8b6793c3a31fb300c52be6
 - Skill `h2t:snap` created in h2t plugin
@@ -91,7 +91,7 @@ docs/superpowers/plans/2026-03-27-h2t-snap.md
 
 ### Other locations
 ```
-C:/Users/stani/bin/h2t-snap.exe  (installed in PATH)
-C:/Users/stani/.claude/plugins/marketplaces/lichtpfad/plugins/h2t/skills/snap/SKILL.md
-C:/Users/stani/.claude/CLAUDE.md  (h2t-snap section added)
+~/bin/h2t-snap.exe  (installed in PATH)
+~/.claude/plugins/marketplaces/lichtpfad/plugins/h2t/skills/snap/SKILL.md
+~/.claude/CLAUDE.md  (h2t-snap section added)
 ```

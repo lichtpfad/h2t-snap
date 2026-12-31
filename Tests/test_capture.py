@@ -78,7 +78,8 @@ class TestSaveImage:
             out = Path(tmpdir) / "test.png"
             result = save_image(img, output=str(out))
             assert Path(result).exists()
-            assert result == str(out)
+            # Compare resolved paths: Windows may give the temp dir as an 8.3 short name.
+            assert Path(result) == out.resolve()
 
     def test_saves_to_default_temp_dir(self):
         from snap.capture import save_image

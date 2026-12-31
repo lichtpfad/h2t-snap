@@ -167,6 +167,44 @@ def cmd_hover(args) -> None:
     hover(hwnd, args.x, args.y)
 
 
+def _parse_point(value: str) -> tuple[int, int]:
+    """Parse 'x,y' into a point."""
+    try:
+        x, y = (int(p) for p in value.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be x,y (got: {value})") from None
+    return x, y
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be 1 or more (got: {value})")
+    return number
+
+
+def cmd_drag(args) -> None:
+    from snap.interact import drag
+
+    (x1, y1), (x2, y2) = args.start, args.end
+    for x, y in (args.start, args.end):
+        _validate_safe_zone(argparse.Namespace(x=x, y=y, safe_zone=args.safe_zone))
+    hwnd, title = _resolve_window(args)
+    if args.dry_run:
+        _print_json({
+            "dry_run": True,
+            "action": "drag",
+            "from": {"x": x1, "y": y1},
+            "to": {"x": x2, "y": y2},
+            "steps": args.steps,
+            "window": title,
+            "hwnd": hwnd,
+        })
+        return
+    drag(hwnd, x1, y1, x2, y2, steps=args.steps, hold_ms=args.hold_ms,
+         ctrl=args.ctrl, shift=args.shift)
+
+
 def cmd_restore(args) -> None:
     from snap.restore import restore_window
 
@@ -269,6 +307,20 @@ def main() -> None:
     _add_coord_args(p_hover)
     _add_safety_args(p_hover)
 
+    # --- drag ---
+    p_drag = sub.add_parser("drag", help="Drag with the left button (foreground)")
+    _add_window_args(p_drag)
+    p_drag.add_argument("--from", dest="start", type=_parse_point, required=True,
+                        metavar="X,Y", help="Start point")
+    p_drag.add_argument("--to", dest="end", type=_parse_point, required=True,
+                        metavar="X,Y", help="End point")
+    p_drag.add_argument("--steps", type=_positive_int, default=20,
+                        help="Number of moves between press and release (default: 20)")
+    p_drag.add_argument("--hold-ms", type=_positive_int, default=100,
+                        help="Pause after the press, before the first move (default: 100)")
+    _add_modifier_args(p_drag)
+    _add_safety_args(p_drag)
+
     # --- restore ---
     p_restore = sub.add_parser(
         "restore", help="Un-minimize a window and raise it, focus stays (JSON)"
@@ -290,6 +342,7 @@ def main() -> None:
         "mclick": cmd_mclick,
         "type": cmd_type,
         "hover": cmd_hover,
+        "drag": cmd_drag,
         "restore": cmd_restore,
     }
     try:
