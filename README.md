@@ -204,7 +204,7 @@ Modifier keys: `--ctrl`, `--shift` on both platforms; `--alt` (Option) and `--cm
 
 Coordinates are always **window-relative**. h2t-snap converts to screen coordinates internally.
 - Windows: `0,0` is the top-left corner of the window's content, below the title bar. A `capture` image shows the same area, so a pixel in the image is the coordinate to click.
-- macOS: `0,0` is the top-left corner of the window, title bar included.
+- macOS: `0,0` is the top-left corner of the window, title bar included. A window `capture` image is in points on every screen, Retina too, so a pixel in the image is the coordinate to click. `capture --screen` is not: on Retina it is twice the size in points.
 
 **Background behavior:**
 - Windows: click, hover, and mouse buttons work in background (window can be behind others). Type brings the window to foreground. Drag does too, and it moves the real cursor, then puts it back.
@@ -299,7 +299,7 @@ Sources/h2t-snap/
 | Component | API | Notes |
 |-----------|-----|-------|
 | Window listing | `CGWindowListCopyWindowInfo` | Filters by layer=0 (app windows only) |
-| Window capture | `CGWindowListCreateImage` | Works even for partially occluded windows |
+| Window capture | `CGWindowListCreateImage` | Works even for partially occluded windows; nominal resolution, 1 pixel = 1 point |
 | Screen capture | `CGDisplayCreateImage` | Retina-aware (returns 2x on HiDPI) |
 | Mouse events | `CGEvent` | Moves real cursor (no background click on macOS) |
 | Keyboard | `CGEvent` + `keyboardSetUnicodeString` | Full Unicode support |
