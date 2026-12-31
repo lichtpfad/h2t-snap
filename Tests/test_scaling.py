@@ -36,8 +36,9 @@ def test_image_of_a_stretched_window_gets_the_size_on_the_screen():
     """An app without scaling support draws 100x50, Windows shows it as 150x75."""
     with patch("snap.capture._client_size", return_value=(150, 75)), \
             patch("snap.capture._own_client_size", return_value=(100, 50)), \
-            patch("snap.capture.windll"), patch("snap.capture.win32gui"), \
+            patch("snap.capture.windll"), patch("snap.capture.win32gui") as win32gui, \
             patch("snap.capture.win32ui") as win32ui:
+        win32gui.IsIconic.return_value = False
         bitmap = win32ui.CreateBitmap.return_value
         bitmap.GetInfo.return_value = {"bmWidth": 100, "bmHeight": 50}
         bitmap.GetBitmapBits.return_value = b"\x00\x00\xff\x00" * (100 * 50)
