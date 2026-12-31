@@ -311,7 +311,7 @@ Sources/h2t-snap/
 
 | Component | API | Notes |
 |-----------|-----|-------|
-| Window listing | `CGWindowListCopyWindowInfo` | Filters by layer=0 (app windows only) |
+| Window listing | `CGWindowListCopyWindowInfo` | App windows only: layers below the Dock (normal, floating, modal and utility windows); the Dock, menu bar and cursor are left out |
 | Window capture | `CGWindowListCreateImage` | Works even for partially occluded windows; nominal resolution, 1 pixel = 1 point |
 | Screen capture | `CGDisplayCreateImage` | Retina-aware (returns 2x on HiDPI) |
 | Mouse events | `CGEvent` | Moves real cursor (no background click on macOS) |
