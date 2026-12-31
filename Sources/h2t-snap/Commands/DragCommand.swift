@@ -2,11 +2,12 @@ import ArgumentParser
 import CoreGraphics
 import Foundation
 
-/// Parse "x,y" into a point. Nil if the value is not two integers.
+/// Parse "x,y" into a point. Nil if the value is not two integers within `coordinateLimit`.
 func parsePoint(_ value: String) -> (x: Int, y: Int)? {
     let parts = value.split(separator: ",", omittingEmptySubsequences: false)
         .map { Int($0.trimmingCharacters(in: .whitespaces)) }
-    guard parts.count == 2, let x = parts[0], let y = parts[1] else { return nil }
+    guard parts.count == 2, let x = parts[0], let y = parts[1],
+          isAcceptedCoordinate(x), isAcceptedCoordinate(y) else { return nil }
     return (x, y)
 }
 
@@ -78,6 +79,7 @@ struct DragCommand: ParsableCommand {
     var safeZone: String?
 
     func validate() throws {
+        try requireWindow(windowId: windowId, title: title)
         if steps < 1 { throw ValidationError("--steps must be 1 or more (got: \(steps))") }
         if holdMs < 1 { throw ValidationError("--hold-ms must be 1 or more (got: \(holdMs))") }
     }

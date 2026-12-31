@@ -36,6 +36,21 @@ struct InteractOptions: ParsableArguments {
     var modifiers: CGEventFlags {
         Interactor.modifierFlags(ctrl: ctrl, shift: shift, alt: alt, cmd: cmd)
     }
+
+    func validate() throws {
+        try requireWindow(windowId: windowId, title: title)
+        for (name, value) in [("--x", x), ("--y", y)] where !isAcceptedCoordinate(value) {
+            throw ValidationError("\(name) must be between -\(coordinateLimit) and \(coordinateLimit) (got: \(value))")
+        }
+    }
+
+    /// For commands that hold no keys: refuse the key flags instead of ignoring them.
+    func refuseModifiers(_ command: String) throws {
+        let given = [("--ctrl", ctrl), ("--shift", shift), ("--alt", alt), ("--cmd", cmd)].filter { $0.1 }.map { $0.0 }
+        if !given.isEmpty {
+            throw ValidationError("\(command) does not hold keys: remove \(given.joined(separator: " "))")
+        }
+    }
 }
 
 /// `--foreground` of the Windows clicks. On macOS the clicks always use the real mouse,

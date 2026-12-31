@@ -8,6 +8,10 @@ struct HoverCommand: ParsableCommand {
 
     @OptionGroup var options: InteractOptions
 
+    func validate() throws {
+        try options.refuseModifiers("hover")
+    }
+
     func run() throws {
         do {
             try Permissions.requireAccessibility()
