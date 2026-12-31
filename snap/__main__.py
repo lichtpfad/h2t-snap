@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from ctypes import c_void_p, windll
 from datetime import datetime
 
 from snap import __version__
@@ -275,6 +276,8 @@ def _add_safety_args(parser: argparse.ArgumentParser) -> None:
 
 
 def main() -> None:
+    # Real pixels on every screen. Has to come before the first window call.
+    windll.user32.SetProcessDpiAwarenessContext(c_void_p(-4))  # per monitor, v2
     parser = argparse.ArgumentParser(
         prog="h2t-snap",
         description="Standalone screenshot & interact utility for AI agents",

@@ -11,7 +11,7 @@ import mss
 from PIL import Image
 
 try:
-    from ctypes import windll
+    from ctypes import c_void_p, windll
 
     import win32gui
     import win32ui
@@ -46,9 +46,28 @@ def _client_size(hwnd: int) -> tuple[int, int]:
     return w, h
 
 
+def _own_client_size(hwnd: int) -> tuple[int, int]:
+    """Return the client size as the window itself sees it.
+
+    Windows stretches an app that does not support display scaling. PrintWindow gives
+    its image before the stretching.
+    """
+    user32 = windll.user32
+    user32.GetWindowDpiAwarenessContext.argtypes = [c_void_p]
+    user32.GetWindowDpiAwarenessContext.restype = c_void_p
+    user32.SetThreadDpiAwarenessContext.argtypes = [c_void_p]
+    user32.SetThreadDpiAwarenessContext.restype = c_void_p
+    ours = user32.SetThreadDpiAwarenessContext(user32.GetWindowDpiAwarenessContext(hwnd))
+    try:
+        return _client_size(hwnd)
+    finally:
+        user32.SetThreadDpiAwarenessContext(ours)
+
+
 def _grab_printwindow(hwnd: int) -> Image.Image:
     """Capture via PrintWindow API — works for background windows."""
-    w, h = _client_size(hwnd)
+    size = _client_size(hwnd)
+    w, h = _own_client_size(hwnd)
 
     hwnd_dc = win32gui.GetWindowDC(hwnd)
     mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
@@ -79,7 +98,7 @@ def _grab_printwindow(hwnd: int) -> Image.Image:
         win32gui.ReleaseDC(hwnd, hwnd_dc)
         win32gui.DeleteObject(bitmap.GetHandle())
 
-    return img
+    return img if img.size == size else img.resize(size)
 
 
 def _grab_screen_region(hwnd: int) -> Image.Image:
