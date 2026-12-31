@@ -47,4 +47,18 @@ final class TypesTests: XCTestCase {
         XCTAssertTrue(e2.description.contains("multiple"))
         XCTAssertTrue(e2.description.contains("window_id=1"))
     }
+
+    // MARK: - Titles from other programs on stderr (#52, M11)
+
+    func testControlCharactersInTitlesAreShownNotSent() {
+        let win = WindowInfo(index: 0, windowID: 1, title: "a\u{1B}[31mred\u{7}\nb", ownerName: "x\u{202E}y", rect: [0, 0, 1, 1])
+        let text = SnapError.multipleWindowsMatched("t\u{1B}", [win]).description
+        XCTAssertFalse(text.unicodeScalars.contains { $0.value == 0x1B || $0.value == 0x07 || $0.value == 0x202E })
+        XCTAssertTrue(text.contains("a\\u{1B}[31mred\\u{7}\\u{A}b"), text)
+        XCTAssertTrue(text.contains("x\\u{202E}y"), text)
+    }
+
+    func testOrdinaryTitlesStayAsTheyAre() {
+        XCTAssertEqual(SnapError.printable("Bitwig Studio — Проект ✓"), "Bitwig Studio — Проект ✓")
+    }
 }
