@@ -38,6 +38,7 @@ struct InteractOptions: ParsableArguments {
     }
 
     func validate() throws {
+        try requireWindow(windowId: windowId, title: title)
         for (name, value) in [("--x", x), ("--y", y)] where !isAcceptedCoordinate(value) {
             throw ValidationError("\(name) must be between -\(coordinateLimit) and \(coordinateLimit) (got: \(value))")
         }

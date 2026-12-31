@@ -79,6 +79,7 @@ struct DragCommand: ParsableCommand {
     var safeZone: String?
 
     func validate() throws {
+        try requireWindow(windowId: windowId, title: title)
         if steps < 1 { throw ValidationError("--steps must be 1 or more (got: \(steps))") }
         if holdMs < 1 { throw ValidationError("--hold-ms must be 1 or more (got: \(holdMs))") }
     }

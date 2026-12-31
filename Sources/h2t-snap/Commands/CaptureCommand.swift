@@ -34,6 +34,7 @@ struct CaptureCommand: AsyncParsableCommand {
         if screen && (windowId != nil || title != nil) {
             throw ValidationError("--screen captures the whole screen: give it without --window-id and --title")
         }
+        if !screen { try requireWindow(windowId: windowId, title: title) }
     }
 
     func run() async throws {

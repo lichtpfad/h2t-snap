@@ -69,6 +69,11 @@ let coordinateLimit = 100_000
 
 func isAcceptedCoordinate(_ value: Int) -> Bool { abs(value) <= coordinateLimit }
 
+/// A command without a window is a usage error (exit 64), as Windows gives its usage code 2.
+func requireWindow(windowId: UInt32?, title: String?) throws {
+    if windowId == nil && title == nil { throw ValidationError("--title or --window-id required") }
+}
+
 /// Validate that (x, y) is within the safe zone. Coordinates are window-relative.
 func validateSafeZone(_ zone: String?, x: Int, y: Int) throws {
     guard let zone = zone else { return }

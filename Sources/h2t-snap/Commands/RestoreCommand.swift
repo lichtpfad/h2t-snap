@@ -12,6 +12,10 @@ struct RestoreCommand: ParsableCommand {
     @Option(name: [.short, .long], help: "Window title substring")
     var title: String?
 
+    func validate() throws {
+        try requireWindow(windowId: windowId, title: title)
+    }
+
     func run() throws {
         do {
             let target: Restorer.Target

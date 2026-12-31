@@ -45,4 +45,13 @@ final class ArgumentTests: XCTestCase {
         XCTAssertNoThrow(try CaptureCommand.parseAsRoot(["--screen"]))
         XCTAssertNoThrow(try CaptureCommand.parseAsRoot(["--window-id", "1"]))
     }
+
+    func testACommandWithoutAWindowIsAUsageError() {
+        // Exit 64 on macOS, the usage code; Windows gives its usage code 2.
+        XCTAssertThrowsError(try ClickCommand.parseAsRoot(["--x", "1", "--y", "1"]))
+        XCTAssertThrowsError(try TypeCommand.parseAsRoot(["--x", "1", "--y", "1", "--text", "a"]))
+        XCTAssertThrowsError(try DragCommand.parseAsRoot(["--from", "1,1", "--to", "2,2"]))
+        XCTAssertThrowsError(try CaptureCommand.parseAsRoot([]))
+        XCTAssertThrowsError(try RestoreCommand.parseAsRoot([]))
+    }
 }
