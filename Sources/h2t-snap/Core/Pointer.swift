@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -6,6 +7,13 @@ public struct ScreenHit: Equatable {
     public let id: CGWindowID
     public let pid: pid_t
     public let name: String
+}
+
+/// Where the keys go: the app, and its focused window if Accessibility tells it.
+public struct FocusedWindow: Equatable {
+    public let pid: pid_t
+    /// The focused window's frame in screen points; nil if the app does not tell.
+    public let frame: CGRect?
 }
 
 /// The window that real input is meant for.
@@ -32,6 +40,10 @@ public protocol PointerIO {
     /// Notes where a stop by a signal puts things: the cursor back home, a held button
     /// released at the last place over the target's app. Nil clears.
     func noteForStop(home: CGPoint?, safePlace: CGPoint?)
+    /// The app that gets the keys now and its focused window; nil if not even the app is known.
+    func focusedWindow() -> FocusedWindow?
+    /// The front window on the layer of `windowID`.
+    func frontWindow(onLayerOf windowID: CGWindowID) -> CGWindowID?
 }
 
 public struct SystemPointer: PointerIO {
@@ -72,6 +84,30 @@ public struct SystemPointer: PointerIO {
 
     public func noteForStop(home: CGPoint?, safePlace: CGPoint?) {
         HeldInput.note(home: home, safePlace: safePlace)
+    }
+
+    public func focusedWindow() -> FocusedWindow? {
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        // The app first, then its focused window asked of the app itself: Bitwig answers that,
+        // but not the system-wide question for the focused app.
+        guard let pid = WindowManager.frontmostAppPID() else { return nil }
+        let appRef = AXUIElementCreateApplication(pid)
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard let windowRef = attribute(appRef, kAXFocusedWindowAttribute),
+              let positionRef = attribute(windowRef as! AXUIElement, kAXPositionAttribute),
+              let sizeRef = attribute(windowRef as! AXUIElement, kAXSizeAttribute),
+              AXValueGetValue(positionRef as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(sizeRef as! AXValue, .cgSize, &size) else {
+            return FocusedWindow(pid: pid, frame: nil)
+        }
+        return FocusedWindow(pid: pid, frame: CGRect(origin: origin, size: size))
+    }
+
+    public func frontWindow(onLayerOf windowID: CGWindowID) -> CGWindowID? {
+        WindowManager.frontWindowID(onLayerOf: windowID)
     }
 
     public func postKey(_ text: [UniChar], down: Bool) -> Bool {

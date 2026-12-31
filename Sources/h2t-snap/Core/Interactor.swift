@@ -67,18 +67,41 @@ public struct Interactor {
     }
 
     /// Clicks at the point, then types. With a target, a covered point stops before the click:
-    /// the click would focus the other window, and the text would go there.
+    /// the click would focus the other window, and the text would go there. Key events go to
+    /// the focused window, not to the target, so with a target the focus is checked before every
+    /// character: another app or another window of the same app stops the typing (#48). Limit:
+    /// the focus can still change between the check and the key, a few microseconds.
     public static func typeText(_ text: String, at point: CGPoint,
                                 target: PointerTarget? = nil, io: PointerIO = SystemPointer()) throws {
         try click(at: point, target: target, io: io)
-        usleep(100_000)
+        io.sleep(ms: 100)
+        var typed = 0
+        func stop(_ reason: String) -> SnapError {
+            .interactFailed("\(reason) after \(typed) of \(text.count) characters, typing stopped")
+        }
         for char in text {
+            if let target = target {
+                guard let focused = io.focusedWindow() else { throw stop("the app with the focus is unknown") }
+                guard focused.pid == target.pid else { throw stop("another app has the focus") }
+                // Some apps do not tell their focused window: then the app and the front window
+                // decide. Two windows with the same frame (both maximized) are told apart by id.
+                if let frame = focused.frame, !WindowManager.isSameFrame(frame, target.frame) {
+                    throw stop("another window has the focus")
+                }
+                guard io.frontWindow(onLayerOf: target.windowID) == target.windowID else {
+                    throw stop("another window is in front")
+                }
+            }
             let chars = Array(String(char).utf16)
-            guard io.postKey(chars, down: true) else { continue }
-            _ = io.postKey(chars, down: false)
+            guard io.postKey(chars, down: true) else { throw stop("a key event was not created") }
+            guard io.postKey(chars, down: false) else {
+                throw stop("a key release was not created, the key may be held")
+            }
+            typed += 1
             io.sleep(ms: 20)
         }
     }
+
 
     /// Current cursor position in screen coordinates (top-left origin).
     public static func cursorPosition() -> CGPoint {

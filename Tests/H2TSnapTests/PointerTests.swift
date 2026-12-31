@@ -36,10 +36,18 @@ final class FakePointer: PointerIO {
     func sleep(ms: Int) { log.append("sleep \(ms)") }
     func releaseKeys() { log.append("keys up") }
     private(set) var typed = ""
+    var failKey = false
+    /// The focused window; called before every character, so a test can move the focus.
+    var focus: (FakePointer) -> FocusedWindow? = { _ in nil }
     func postKey(_ text: [UniChar], down: Bool) -> Bool {
+        if failKey { return false }
         if down { typed += String(utf16CodeUnits: text, count: text.count) }
         return true
     }
+    func focusedWindow() -> FocusedWindow? { focus(self) }
+    /// The front window of the target's layer; the target (10) unless a test says otherwise.
+    var front: (FakePointer) -> CGWindowID? = { _ in 10 }
+    func frontWindow(onLayerOf windowID: CGWindowID) -> CGWindowID? { front(self) }
 
     func count(_ type: CGEventType) -> Int { events.filter { $0.type == type }.count }
     var presses: Int { events.filter { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) }.count }
@@ -206,8 +214,68 @@ final class PointerTests: XCTestCase {
 
     func testTypeSendsItsKeysThroughThePointer() throws {
         let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.focus = { [target] _ in FocusedWindow(pid: target.pid, frame: target.frame) }
         try Interactor.typeText("hé✓", at: CGPoint(x: 50, y: 50), target: target, io: fake)
         XCTAssertEqual(fake.typed, "hé✓")
+    }
+
+    // MARK: - type stops when the focus moves (#48)
+
+    /// The target has the focus until `after` characters are typed, then `then` has it.
+    private func focusMoves(after: Int, to then: FocusedWindow) -> (FakePointer) -> FocusedWindow? {
+        { [target] fake in fake.typed.count < after ? FocusedWindow(pid: target.pid, frame: target.frame) : then }
+    }
+
+    func testTypeStopsWhenAnotherAppTakesTheFocus() {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.focus = focusMoves(after: 3, to: FocusedWindow(pid: 200, frame: CGRect(x: 500, y: 0, width: 300, height: 200)))
+        XCTAssertThrowsError(try Interactor.typeText("abcdefgh", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
+            XCTAssertTrue(message($0).contains("another app has the focus after 3 of 8"), message($0))
+        }
+        XCTAssertEqual(fake.typed, "abc")
+    }
+
+    func testTypeStopsWhenAnotherWindowOfTheSameAppTakesTheFocus() {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.focus = focusMoves(after: 2, to: FocusedWindow(pid: target.pid, frame: CGRect(x: 420, y: 0, width: 400, height: 300)))
+        XCTAssertThrowsError(try Interactor.typeText("abcdefgh", at: CGPoint(x: 50, y: 50), target: target, io: fake))
+        XCTAssertEqual(fake.typed, "ab")
+    }
+
+    func testTypeStopsWhenTheFocusIsUnknown() {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        XCTAssertThrowsError(try Interactor.typeText("ab", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
+            XCTAssertTrue(message($0).contains("app with the focus is unknown"), message($0))
+        }
+        XCTAssertEqual(fake.typed, "")
+    }
+
+    func testTypeReportsAKeyThatWasNotSent() {
+        // M9: a key event that was not created used to be skipped with exit 0.
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.focus = { [target] _ in FocusedWindow(pid: target.pid, frame: target.frame) }
+        fake.failKey = true
+        XCTAssertThrowsError(try Interactor.typeText("ab", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
+            XCTAssertTrue(message($0).contains("key event was not created"), message($0))
+        }
+    }
+
+    func testTypeStopsWhenAWindowWithTheSameFrameComesToTheFront() {
+        // Two maximized windows of one app share a frame: the id of the front window decides.
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.focus = { [target] _ in FocusedWindow(pid: target.pid, frame: target.frame) }
+        fake.front = { f in f.typed.count < 4 ? 10 : 12 }
+        XCTAssertThrowsError(try Interactor.typeText("abcdefgh", at: CGPoint(x: 50, y: 50), target: target, io: fake)) {
+            XCTAssertTrue(message($0).contains("another window is in front after 4 of 8"), message($0))
+        }
+        XCTAssertEqual(fake.typed, "abcd")
+    }
+
+    func testTypeWorksWhenTheAppDoesNotTellItsFocusedWindow() throws {
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.focus = { [target] _ in FocusedWindow(pid: target.pid, frame: nil) }
+        try Interactor.typeText("abc", at: CGPoint(x: 50, y: 50), target: target, io: fake)
+        XCTAssertEqual(fake.typed, "abc")
     }
 
     func testNoKeyEventWithoutModifiers() throws {
