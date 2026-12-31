@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import signal
+import sys
 
 import pytest
 
@@ -56,12 +57,15 @@ def test_no_press_after_ctrl_c(desktop):  # noqa: F811
     assert "left-down" not in [k for k, _ in desktop.log]
 
 
-@pytest.mark.parametrize("command,count", [("click", 2), ("dclick", 2), ("rclick", 2), ("mclick", 2)])
-def test_background_click_is_released(desktop, command, count):  # noqa: F811
+@pytest.mark.parametrize("command,button", [
+    ("click", "L"), ("dclick", "L"), ("rclick", "R"), ("mclick", "M")])
+def test_background_click_is_released(desktop, command, button):  # noqa: F811
     desktop.gui.PostMessage.side_effect = lambda *_: ctrl_c()
     with pytest.raises(KeyboardInterrupt):
         run_cli(command)
-    assert desktop.gui.PostMessage.call_count == count
+    con = sys.modules["win32con"]
+    assert [c.args[1] for c in desktop.gui.PostMessage.call_args_list] == [
+        getattr(con, f"WM_{button}BUTTONDOWN"), getattr(con, f"WM_{button}BUTTONUP")]
 
 
 @pytest.mark.parametrize("command", ["click", "drag"])
