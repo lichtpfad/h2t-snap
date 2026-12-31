@@ -182,7 +182,9 @@ public struct Interactor {
                 let current = io.cursor()
                 let point = CGPoint(x: current.x + delta.x, y: current.y + delta.y)
                 guard target.frame.contains(point) else { throw stop("the cursor left the window") }
-                _ = post(.leftMouseDragged, at: point, delta: delta)
+                guard post(.leftMouseDragged, at: point, delta: delta) else {
+                    throw stop("a move event was not created")
+                }
                 done = next
                 io.sleep(ms: 20)
                 if log {
@@ -197,8 +199,18 @@ public struct Interactor {
         }
         if !overApp() {
             // A release over another app could drop something into it.
-            let safe = places.last(where: isSafe) ?? places[0]
-            _ = post(.leftMouseDragged, at: safe)
+            if let safe = places.last(where: isSafe) {
+                _ = post(.leftMouseDragged, at: safe)
+            } else {
+                // Every place is covered now. The start point is the least harm: a drop there
+                // goes back where it came from, if it lands in the target at all. Say so.
+                _ = post(.leftMouseDragged, at: places[0])
+                let over = io.window(at: places[0])?.name ?? "no window"
+                var reason = ""
+                if case .interactFailed(let m)? = failure as? SnapError { reason = "\(m); " }
+                failure = SnapError.interactFailed(
+                    "\(reason)no place over the app was left, the button was released at the start point over \(over)")
+            }
             io.sleep(ms: 20)
         }
         let released = post(.leftMouseUp, at: io.cursor())

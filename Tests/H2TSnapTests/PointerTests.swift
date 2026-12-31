@@ -9,6 +9,7 @@ final class FakePointer: PointerIO {
     /// Called after every posted event, with the events so far: lets a test change the screen.
     var afterPost: (FakePointer) -> Void = { _ in }
     var failRelease = false
+    var failMove = false
     private(set) var events: [(type: CGEventType, at: CGPoint)] = []
     /// Releases, pauses and key releases in the order they happened.
     private(set) var log: [String] = []
@@ -23,6 +24,7 @@ final class FakePointer: PointerIO {
     func post(_ type: CGEventType, at point: CGPoint, button: CGMouseButton,
               clickState: Int64, delta: CGPoint, modifiers: CGEventFlags) -> Bool {
         if failRelease && type == .leftMouseUp { return false }
+        if failMove && type == .leftMouseDragged { return false }
         position = point
         events.append((type, point))
         if [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type) { log.append("button up") }
@@ -276,6 +278,29 @@ final class PointerTests: XCTestCase {
         fake.focus = { [target] _ in FocusedWindow(pid: target.pid, frame: nil) }
         try Interactor.typeText("abc", at: CGPoint(x: 50, y: 50), target: target, io: fake)
         XCTAssertEqual(fake.typed, "abc")
+    }
+
+    // MARK: - #57
+
+    func testDragStopsWhenAMoveEventWasNotCreated() {
+        // M20: a move that was not created was ignored, and the drag went on.
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        fake.failMove = true
+        XCTAssertThrowsError(try drag(fake)) { XCTAssertTrue(message($0).contains("move event was not created"), message($0)) }
+        XCTAssertEqual(fake.count(.leftMouseUp), 1)
+    }
+
+    func testDragSaysSoWhenNoSafePlaceIsLeft() {
+        // Another app covers everything after the press: the release goes to the start point,
+        // and the error says that it was over another app.
+        let fake = FakePointer(at: .zero, windowAt: screen())
+        var pressed = false
+        fake.windowAt = { [targetHit, otherApp] _ in pressed ? otherApp : targetHit }
+        fake.afterPost = { f in if f.count(.leftMouseDown) > 0 { pressed = true } }
+        XCTAssertThrowsError(try drag(fake)) {
+            XCTAssertTrue(message($0).contains("released at the start point over Finder"), message($0))
+        }
+        XCTAssertEqual(fake.release, CGPoint(x: 50, y: 50))
     }
 
     func testNoKeyEventWithoutModifiers() throws {
