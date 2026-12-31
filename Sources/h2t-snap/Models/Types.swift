@@ -25,6 +25,20 @@ public struct CaptureResult: Codable {
     public let timestamp: String
 }
 
+public struct RestoreResult: Codable {
+    public let window: String
+    public let wasMinimized: Bool
+    public let minimized: Bool
+    public let onTop: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case window
+        case wasMinimized = "was_minimized"
+        case minimized
+        case onTop = "on_top"
+    }
+}
+
 public struct DryRunResult: Codable {
     public let dryRun: Bool
     public let action: String
@@ -79,20 +93,34 @@ public enum SnapError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .windowNotFound(let t):
-            return "Error: no window matching '\(t)'"
+            return "Error: no window matching '\(Self.printable(t))'"
         case .multipleWindowsMatched(let t, let wins):
-            var msg = "Error: multiple windows matched '\(t)':\n"
+            var msg = "Error: multiple windows matched '\(Self.printable(t))':\n"
             for w in wins {
-                msg += "  [\(w.index)] window_id=\(w.windowID)  \(w.ownerName) — \(w.title)\n"
+                msg += "  [\(w.index)] window_id=\(w.windowID)  \(Self.printable(w.ownerName)) — \(Self.printable(w.title))\n"
             }
             msg += "Use --window-id or a more specific --title"
             return msg
         case .captureFailed(let m):
-            return "Error: capture failed — \(m)"
+            return "Error: capture failed — \(Self.printable(m))"
         case .interactFailed(let m):
-            return "Error: interact failed — \(m)"
+            return "Error: interact failed — \(Self.printable(m))"
         case .permissionDenied(let m):
-            return "Error: \(m)"
+            return "Error: \(Self.printable(m))"
         }
+    }
+
+    /// Window titles and app names come from other programs and reach the terminal here.
+    /// Control characters (escape sequences, line breaks, bell) and the characters that
+    /// reverse the text direction are shown as `\u{1B}` instead of being sent.
+    static func printable(_ text: String) -> String {
+        var out = ""
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            let hidden = v < 0x20 || (0x7F...0x9F).contains(v) || (0x202A...0x202E).contains(v)
+                || (0x2066...0x2069).contains(v) || v == 0x2028 || v == 0x2029
+            out += hidden ? "\\u{\(String(v, radix: 16, uppercase: true))}" : String(scalar)
+        }
+        return out
     }
 }

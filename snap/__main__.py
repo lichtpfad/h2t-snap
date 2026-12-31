@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from ctypes import c_void_p, windll
 from datetime import datetime
 
 from snap import __version__
@@ -21,14 +22,18 @@ def _resolve_window(args) -> tuple[int, str]:
         hwnd, title, _ = find_window(args.title)
         return hwnd, title
     print("Error: --title or --hwnd required", file=sys.stderr)
-    sys.exit(1)
+    sys.exit(2)
+
+
+def _print_utf8(text: str) -> None:
+    """Print to stdout, safe on Windows cp1252 consoles."""
+    # backslashreplace: a broken character in a window title becomes a JSON escape (\ud800).
+    sys.stdout.buffer.write(text.encode("utf-8", "backslashreplace") + b"\n")
+    sys.stdout.buffer.flush()
 
 
 def _print_json(data) -> None:
-    """Print JSON to stdout, safe on Windows cp1252 consoles."""
-    encoded = json.dumps(data, ensure_ascii=False)
-    sys.stdout.buffer.write(encoded.encode("utf-8") + b"\n")
-    sys.stdout.buffer.flush()
+    _print_utf8(json.dumps(data, ensure_ascii=False))
 
 
 def cmd_list(args) -> None:
@@ -63,7 +68,7 @@ def cmd_capture(args) -> None:
         }
         _print_json(data)
     else:
-        print(path)
+        _print_utf8(path)
 
 
 def _parse_safe_zone(value: str) -> tuple[int, int, int, int]:
@@ -241,10 +246,18 @@ def cmd_drag(args) -> None:
          ctrl=args.ctrl, shift=args.shift, alt=args.alt, cmd=args.cmd)
 
 
-def _add_window_args(parser: argparse.ArgumentParser) -> None:
+def cmd_restore(args) -> None:
+    from snap.restore import restore_window
+
+    hwnd, title = _resolve_window(args)
+    _print_json({"window": title, **restore_window(hwnd)})
+
+
+def _add_window_args(parser: argparse.ArgumentParser):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--title", "-t", help="Window title substring")
     group.add_argument("--hwnd", type=int, help="Exact window handle")
+    return group
 
 
 def _add_coord_args(parser: argparse.ArgumentParser) -> None:
@@ -263,7 +276,8 @@ def _add_foreground_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--foreground",
         action="store_true",
-        help="Bring the window to the front and use the real mouse (needed for --alt and --cmd)",
+        help="Bring the window to the front and use the real mouse (needed for --alt and --cmd). "
+        "Agents ask the user first: it takes over the mouse",
     )
 
 
@@ -275,6 +289,8 @@ def _add_safety_args(parser: argparse.ArgumentParser) -> None:
 
 
 def main() -> None:
+    # Real pixels on every screen. Has to come before the first window call.
+    windll.user32.SetProcessDpiAwarenessContext(c_void_p(-4))  # per monitor, v2
     parser = argparse.ArgumentParser(
         prog="h2t-snap",
         description="Standalone screenshot & interact utility for AI agents",
@@ -288,8 +304,8 @@ def main() -> None:
 
     # --- capture ---
     p_cap = sub.add_parser("capture", help="Capture screenshot")
-    _add_window_args(p_cap)
-    p_cap.add_argument("--screen", action="store_true", help="Capture full screen")
+    target = _add_window_args(p_cap)
+    target.add_argument("--screen", action="store_true", help="Capture full screen")
     p_cap.add_argument("--monitor", type=int, default=1, help="Monitor index (default: 1)")
     p_cap.add_argument(
         "--foreground",
@@ -364,6 +380,12 @@ def main() -> None:
     _add_modifier_args(p_drag)
     _add_safety_args(p_drag)
 
+    # --- restore ---
+    p_restore = sub.add_parser(
+        "restore", help="Un-minimize a window and raise it, focus stays (JSON)"
+    )
+    _add_window_args(p_restore)
+
     args = parser.parse_args()
 
     if not args.command:
@@ -380,14 +402,18 @@ def main() -> None:
         "type": cmd_type,
         "hover": cmd_hover,
         "drag": cmd_drag,
+        "restore": cmd_restore,
     }
     try:
         commands[args.command](args)
     except SystemExit:
         raise
+    except KeyboardInterrupt:
+        print("Error: stopped by Ctrl+C", file=sys.stderr)
+        sys.exit(130)
     except Exception as e:
-        _print_json({"error": str(e), "type": type(e).__name__})
-        sys.exit(1)
+        print(f"Error: {type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(2 if args.command in ("list", "capture") else 3)
 
 
 if __name__ == "__main__":

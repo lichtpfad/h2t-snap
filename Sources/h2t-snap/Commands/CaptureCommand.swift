@@ -29,6 +29,14 @@ struct CaptureCommand: AsyncParsableCommand {
     @Option(name: .long, help: "TTL in minutes (0=off)")
     var ttl: Int = 30
 
+    func validate() throws {
+        // A window and --screen together used to capture the whole screen: more than was asked.
+        if screen && (windowId != nil || title != nil) {
+            throw ValidationError("--screen captures the whole screen: give it without --window-id and --title")
+        }
+        if !screen { try requireWindow(windowId: windowId, title: title) }
+    }
+
     func run() async throws {
         do {
             try Permissions.requireScreenRecording()
@@ -74,6 +82,11 @@ struct CaptureCommand: AsyncParsableCommand {
                 print(path)
             }
         } catch let e as SnapError {
+            if case .windowNotFound = e, Restorer.hasMinimizedWindow(title: title, windowID: windowId) {
+                throw ExitCode(snapError: .captureFailed(
+                    "window is minimized, nothing to capture. Run: h2t-snap restore"
+                ))
+            }
             throw ExitCode(snapError: e)
         }
     }

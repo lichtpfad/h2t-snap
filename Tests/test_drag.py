@@ -50,6 +50,7 @@ def desktop(monkeypatch):
     con.MOUSEEVENTF_LEFTDOWN, con.MOUSEEVENTF_LEFTUP = DOWN, UP
     con.KEYEVENTF_KEYUP, con.VK_CONTROL, con.VK_SHIFT = KEY_UP, 0x11, 0x10
     gui.IsWindow.return_value = True
+    gui.GetClientRect.return_value = (0, 0, 800, 600)
     gui.WindowFromPoint.return_value = HWND
     gui.GetForegroundWindow.return_value = HWND
     gui.error = type("error", (Exception,), {})
@@ -58,6 +59,7 @@ def desktop(monkeypatch):
     gui.GetCursorPos.side_effect = lambda: d.pos
     gui.GetWindowText.return_value = "App"
     gui.GetWindowRect.return_value = (1920, -100, 2720, 600)
+    api.GetAsyncKeyState.return_value = 0
     proc = MagicMock()
     proc.GetWindowThreadProcessId.side_effect = lambda h: (1, 7 if h in (HWND, POPUP) else 8)
     api.SetCursorPos.side_effect = d.set_pos
@@ -94,8 +96,8 @@ class TestDrag:
 
     def test_uneven_steps_still_end_exactly_on_target(self, desktop):
         from snap.interact import drag
-        drag(HWND, 0, 0, 100, -31, steps=7)
-        assert desktop.log[-2] == ("up", (2020, -31))
+        drag(HWND, 0, 31, 100, 0, steps=7)
+        assert desktop.log[-2] == ("up", (2020, 0))
 
     def test_travel_is_exact_when_app_pulls_cursor_back(self, desktop):
         """Bitwig knobs do this; absolute positions would add up to a far longer drag."""
@@ -342,6 +344,15 @@ class TestDragStaysInTheWindow:
             drag(HWND, 10, 20, 110, 20, steps=5)
         assert exc.value.code == 3
         assert next(p for k, p in desktop.log if k == "up") == (1950, 20)
+
+    def test_says_so_when_no_safe_place_is_left(self, desktop, capsys):
+        from snap.interact import drag
+        desktop.gui.WindowFromPoint.side_effect = lambda _: 999 if desktop.pressed_at else HWND
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70)
+        assert exc.value.code == 3
+        assert next(p for k, p in desktop.log if k == "up") == (1930, 20)
+        assert "released over another app" in capsys.readouterr().err
 
     def test_uses_the_place_the_window_has_now(self, desktop):
         from snap.interact import drag

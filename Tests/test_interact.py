@@ -28,6 +28,8 @@ def _mock_win32(monkeypatch):
     mock_con.MK_CONTROL = 0x0008
     mock_con.MK_SHIFT = 0x0004
     mock_gui.IsWindow.return_value = True
+    mock_gui.error = type("error", (Exception,), {})
+    mock_gui.GetClientRect.return_value = (0, 0, 800, 600)
     monkeypatch.setitem(__import__("sys").modules, "win32gui", mock_gui)
     monkeypatch.setitem(__import__("sys").modules, "win32api", mock_api)
     monkeypatch.setitem(__import__("sys").modules, "win32con", mock_con)
@@ -124,12 +126,30 @@ class TestDoubleClick:
                         con.WM_LBUTTONDBLCLK, con.WM_LBUTTONUP]
 
 
+def sent_codes(mocks):
+    return [c.args[2] for c in mocks["gui"].SendMessageTimeout.call_args_list]
+
+
 class TestTypeText:
     def test_type_sends_chars(self, _mock_win32):
         from snap.interact import type_text
-        type_text(100, 50, 30, "abc")
-        api = _mock_win32["api"]
-        assert api.SendMessage.call_count == 3  # one per char
+        type_text(100, 50, 30, "aЯ")
+        assert sent_codes(_mock_win32) == [0x61, 0x42F]
+
+    def test_emoji_is_sent_as_two_halves(self, _mock_win32):
+        from snap.interact import type_text
+        type_text(100, 50, 30, "😀")
+        assert sent_codes(_mock_win32) == [0xD83D, 0xDE00]
+
+    def test_stops_when_the_window_does_not_answer(self, _mock_win32, capsys):
+        from snap.interact import type_text
+        gui = _mock_win32["gui"]
+        gui.SendMessageTimeout.side_effect = [(1, 0), gui.error("timeout")]
+        with pytest.raises(SystemExit) as exc:
+            type_text(100, 50, 30, "abc")
+        assert exc.value.code == 3
+        assert gui.SendMessageTimeout.call_count == 2
+        assert "does not answer after 1 of 3 codes" in capsys.readouterr().err
 
     def test_type_brings_to_front(self, _mock_win32):
         from snap.interact import type_text
@@ -144,3 +164,27 @@ class TestHover:
         hover(100, 50, 30)
         gui = _mock_win32["gui"]
         assert gui.PostMessage.call_count == 1
+
+
+OUTSIDE = [(-1, 5), (5, -1), (800, 5), (5, 600), (65537, 5)]
+
+
+@pytest.mark.parametrize("x, y", OUTSIDE)
+@pytest.mark.parametrize("name", ["click", "double_click", "right_click", "middle_click",
+                                  "hover", "type_text", "real_click"])
+def test_nothing_is_sent_to_a_point_outside_the_window(_mock_win32, capsys, name, x, y):
+    from snap import interact
+    _mock_win32["gui"].error = type("error", (Exception,), {})
+    with pytest.raises(SystemExit) as exc:
+        getattr(interact, name)(100, x, y, *(["text"] if name == "type_text" else []))
+    assert exc.value.code == 3
+    assert "outside the window (800x600)" in capsys.readouterr().err
+    _mock_win32["gui"].PostMessage.assert_not_called()
+    _mock_win32["gui"].SetForegroundWindow.assert_not_called()
+    _mock_win32["api"].mouse_event.assert_not_called()
+
+
+def test_the_last_pixel_of_the_window_is_inside(_mock_win32):
+    from snap.interact import click
+    click(100, 799, 599)
+    assert _mock_win32["gui"].PostMessage.call_count == 2

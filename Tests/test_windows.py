@@ -131,3 +131,23 @@ class TestListWindows:
         result = list_windows(filter_str="Touch")
         assert len(result) == 1
         assert result[0]["hwnd"] == 100
+
+    def test_skips_a_window_that_closed_meanwhile(self, _mock_win32):
+        _mock_win32.error = type("error", (Exception,), {})
+        _setup_enum_windows(_mock_win32, [(100, "Popup", True), (200, "Houdini", True)])
+        _mock_win32.GetWindowRect.side_effect = [_mock_win32.error(), (0, 0, 10, 10)]
+
+        from snap.windows import list_windows
+        assert [(w["index"], w["hwnd"]) for w in list_windows()] == [(0, 200)]
+
+
+def test_control_characters_of_a_title_do_not_reach_the_terminal(_mock_win32, capsys):
+    _setup_enum_windows(_mock_win32, [
+        (100, "Проект\x1b[31m\n  [9] hwnd=1", True), (200, "Проект \u202e2", True)])
+
+    from snap.windows import find_window
+    with pytest.raises(SystemExit):
+        find_window("проект")
+    err = capsys.readouterr().err
+    assert "Проект\\x1b[31m\\n  [9] hwnd=1\n" in err and "\\u202e2" in err
+    assert "\x1b" not in err and "\u202e" not in err

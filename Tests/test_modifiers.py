@@ -26,6 +26,7 @@ def desktop(monkeypatch):
     con.KEYEVENTF_KEYUP = KEY_UP
     con.VK_CONTROL, con.VK_SHIFT, con.VK_MENU, con.VK_LWIN = CTRL, SHIFT, ALT, WIN
     con.MK_LBUTTON, con.MK_RBUTTON, con.MK_MBUTTON, con.MK_CONTROL, con.MK_SHIFT = 1, 2, 16, 8, 4
+    gui.GetClientRect.return_value = (0, 0, 800, 600)
     gui.WindowFromPoint.return_value = HWND
     gui.GetForegroundWindow.return_value = HWND
     gui.error = type("error", (Exception,), {})
@@ -34,6 +35,7 @@ def desktop(monkeypatch):
     gui.GetCursorPos.side_effect = lambda: d.pos
     gui.GetWindowText.return_value = "App"
     gui.GetWindowRect.return_value = (1920, 0, 2720, 600)
+    api.GetAsyncKeyState.return_value = 0
     proc = MagicMock()
     proc.GetWindowThreadProcessId.side_effect = lambda h: (1, 7 if h in (HWND, POPUP) else 8)
 

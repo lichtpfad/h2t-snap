@@ -2,11 +2,12 @@ import ArgumentParser
 import CoreGraphics
 import Foundation
 
-/// Parse "x,y" into a point. Nil if the value is not two integers.
+/// Parse "x,y" into a point. Nil if the value is not two integers within `coordinateLimit`.
 func parsePoint(_ value: String) -> (x: Int, y: Int)? {
     let parts = value.split(separator: ",", omittingEmptySubsequences: false)
         .map { Int($0.trimmingCharacters(in: .whitespaces)) }
-    guard parts.count == 2, let x = parts[0], let y = parts[1] else { return nil }
+    guard parts.count == 2, let x = parts[0], let y = parts[1],
+          isAcceptedCoordinate(x), isAcceptedCoordinate(y) else { return nil }
     return (x, y)
 }
 
@@ -78,6 +79,7 @@ struct DragCommand: ParsableCommand {
     var safeZone: String?
 
     func validate() throws {
+        try requireWindow(windowId: windowId, title: title)
         if steps < 1 { throw ValidationError("--steps must be 1 or more (got: \(steps))") }
         if holdMs < 1 { throw ValidationError("--hold-ms must be 1 or more (got: \(holdMs))") }
     }
@@ -98,7 +100,8 @@ struct DragCommand: ParsableCommand {
             try WindowManager.bringToFront(pid: pid, rect: win.rect)
             usleep(200_000)
             // The window may have moved when it came to the front: read its place again.
-            let rect = try WindowManager.find(windowID: win.windowID).rect
+            let current = try WindowManager.find(windowID: win.windowID)
+            let rect = current.rect
             let from = Interactor.toScreenPoint(x: start.x, y: start.y, windowRect: rect)
             let to = Interactor.toScreenPoint(x: end.x, y: end.y, windowRect: rect)
             for (p, screen) in [(start, from), (end, to)] {
@@ -108,9 +111,15 @@ struct DragCommand: ParsableCommand {
                 }
             }
             try Interactor.drag(from: from, to: to, steps: steps, holdMs: holdMs,
-                                modifiers: Interactor.modifierFlags(ctrl: ctrl, shift: shift, alt: alt, cmd: cmd)) {
+                                modifiers: Interactor.modifierFlags(ctrl: ctrl, shift: shift, alt: alt, cmd: cmd),
+                                target: WindowManager.pointerTarget(current)) {
+                // The app, for a floating window: its layer stays in front of other apps' normal
+                // windows even when another app comes to the front.
+                if WindowManager.frontmostAppPID() != pid {
+                    throw SnapError.interactFailed("another app came to the front, drag stopped")
+                }
                 // The window, not the app: a second window of the same app must stop the drag too.
-                if WindowManager.frontWindowID() != win.windowID {
+                if WindowManager.frontWindowID(onLayerOf: win.windowID) != win.windowID {
                     throw SnapError.interactFailed("another window is in front, drag stopped")
                 }
             }

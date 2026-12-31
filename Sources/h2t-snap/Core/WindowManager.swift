@@ -20,7 +20,7 @@ public struct WindowManager {
             }
             let windowName = info[kCGWindowName as String] as? String ?? ""
             let layer = info[kCGWindowLayer as String] as? Int ?? 0
-            if layer != 0 { continue }
+            if !isAppLayer(layer) { continue }
 
             var bounds = CGRect.zero
             if let boundsDict = info[kCGWindowBounds as String] as? [String: Any] {
@@ -51,6 +51,13 @@ public struct WindowManager {
                 }
         }
         return results
+    }
+
+    /// App windows sit below the Dock: normal (0), floating panels such as the TouchDesigner
+    /// Textport (3), modal panels (8) and utility windows (19). The Dock, the menu bar, menu bar
+    /// items and the cursor sit at the Dock level or above; desktop widgets sit below 0.
+    static func isAppLayer(_ layer: Int) -> Bool {
+        layer >= 0 && layer < Int(CGWindowLevelForKey(.dockWindow))
     }
 
     public static func find(title: String) throws -> WindowInfo {
@@ -98,7 +105,7 @@ public struct WindowManager {
 
     /// The topmost visible window at a screen point, on any layer: a window that stays
     /// on top covers the point too. Nil if nothing is there.
-    public static func windowAt(_ point: CGPoint) -> (id: CGWindowID, name: String)? {
+    public static func windowAt(_ point: CGPoint) -> ScreenHit? {
         // Skipped: the cursor, listed as a small window on the cursor layer, and the Dock,
         // which keeps a transparent window over the whole screen. A visible Dock over the
         // point is therefore not caught.
@@ -111,14 +118,48 @@ public struct WindowManager {
                   let id = info[kCGWindowNumber as String] as? CGWindowID else { continue }
             let name = owner ?? "?"
             let title = info[kCGWindowName as String] as? String ?? ""
-            return (id, title.isEmpty ? name : "\(name) — \(title)")
+            let pid = info[kCGWindowOwnerPID as String] as? pid_t ?? 0
+            return ScreenHit(id: id, pid: pid, name: title.isEmpty ? name : "\(name) — \(title)")
         }
         return nil
     }
 
-    /// Id of the normal window in front.
-    public static func frontWindowID() -> CGWindowID? {
-        onScreen().first(where: { $0[kCGWindowLayer as String] as? Int == 0 })?[kCGWindowNumber as String] as? CGWindowID
+    /// The window as a target for real input: its id, its app and its frame on the screen.
+    public static func pointerTarget(_ win: WindowInfo) throws -> PointerTarget {
+        PointerTarget(windowID: win.windowID, pid: try ownerPID(windowID: win.windowID),
+                      frame: CGRect(x: win.rect[0], y: win.rect[1], width: win.rect[2], height: win.rect[3]))
+    }
+
+    /// Id of the front window on the layer of `windowID`. A floating panel such as the
+    /// TouchDesigner Textport (layer 3) is the front of its own layer, and a normal window is
+    /// not behind a floating panel of its app in this sense: covering is checked by point.
+    public static func frontWindowID(onLayerOf windowID: CGWindowID) -> CGWindowID? {
+        let windows = onScreen()
+        guard let layer = windows.first(where: { $0[kCGWindowNumber as String] as? CGWindowID == windowID })?[
+            kCGWindowLayer as String] as? Int else { return nil }
+        return windows.first(where: { $0[kCGWindowLayer as String] as? Int == layer })?[kCGWindowNumber as String]
+            as? CGWindowID
+    }
+
+    /// Pid of the app that gets the keys. Through Accessibility first: NSWorkspace needs a run
+    /// loop to notice a change, and a command line tool has none. Bitwig gives no answer to the
+    /// system-wide question, so then the owner of the front visible app window decides.
+    public static func frontmostAppPID() -> pid_t? {
+        var app: CFTypeRef?
+        if AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString,
+                                         &app) == .success, let app = app {
+            var pid: pid_t = 0
+            if AXUIElementGetPid(app as! AXUIElement, &pid) == .success { return pid }
+        }
+        return onScreen().first(where: {
+            isAppLayer($0[kCGWindowLayer as String] as? Int ?? 0) && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0
+        })?[kCGWindowOwnerPID as String] as? pid_t
+    }
+
+    /// Frames from Accessibility and from the window list may differ by rounding.
+    static func isSameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1
+            && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
     }
 
     /// Bring the window to the front through Accessibility: the app, then the window itself,
