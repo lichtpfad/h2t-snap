@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import tempfile
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -20,6 +21,7 @@ except ImportError:
     sys.exit(2)
 
 TEMP_DIR = Path(tempfile.gettempdir()) / "h2t-snap"
+DRAW_TIMEOUT = 10.0  # seconds
 
 
 def capture_window(hwnd: int, foreground: bool = False) -> Image.Image:
@@ -75,6 +77,24 @@ def _grab_printwindow(hwnd: int) -> Image.Image:
     size = _client_size(hwnd)
     w, h = _own_client_size(hwnd)
 
+    # In a thread: PrintWindow waits without end for an app that hangs. Asking the window first
+    # does not help, a suspended Windows app never answers but can be drawn.
+    images = []
+    thread = threading.Thread(target=lambda: images.append(_draw(hwnd, w, h)), daemon=True)
+    thread.start()
+    thread.join(DRAW_TIMEOUT)
+    if thread.is_alive():
+        print("Error: the window does not answer, nothing was captured", file=sys.stderr)
+        sys.exit(2)
+    if not images or images[0] is None:
+        print("Error: the window could not be drawn, nothing was captured", file=sys.stderr)
+        sys.exit(2)
+    img = images[0]
+    return img if img.size == size else img.resize(size)
+
+
+def _draw(hwnd: int, w: int, h: int) -> Image.Image | None:
+    """Let the window draw its content into an image. None if it did not."""
     hwnd_dc = win32gui.GetWindowDC(hwnd)
     mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
     save_dc = mfc_dc.CreateCompatibleDC()
@@ -84,12 +104,13 @@ def _grab_printwindow(hwnd: int) -> Image.Image:
 
     try:
         # PW_CLIENTONLY = 1, PW_RENDERFULLCONTENT = 2
-        windll.user32.PrintWindow(hwnd, save_dc.GetSafeHdc(), 1 | 2)
+        if not windll.user32.PrintWindow(hwnd, save_dc.GetSafeHdc(), 1 | 2):
+            return None
 
         bmp_info = bitmap.GetInfo()
         bmp_bits = bitmap.GetBitmapBits(True)
 
-        img = Image.frombuffer(
+        return Image.frombuffer(
             "RGB",
             (bmp_info["bmWidth"], bmp_info["bmHeight"]),
             bmp_bits,
@@ -103,8 +124,6 @@ def _grab_printwindow(hwnd: int) -> Image.Image:
         mfc_dc.DeleteDC()
         win32gui.ReleaseDC(hwnd, hwnd_dc)
         win32gui.DeleteObject(bitmap.GetHandle())
-
-    return img if img.size == size else img.resize(size)
 
 
 def _grab_screen_region(hwnd: int) -> Image.Image:

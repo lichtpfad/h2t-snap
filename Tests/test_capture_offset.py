@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from ctypes import windll
+from types import SimpleNamespace
 
 import pytest
 import win32api
@@ -23,6 +27,15 @@ def _pump(seconds: float) -> None:
     while time.monotonic() < end:
         win32gui.PumpWaitingMessages()
         time.sleep(0.01)
+
+
+def capture(hwnd: int, foreground: bool = False):
+    """Capture a window of this thread. It has to answer meanwhile, like a window of another app."""
+    with ThreadPoolExecutor(1) as pool:
+        image = pool.submit(capture_window, hwnd, foreground=foreground)
+        while not image.done():
+            _pump(0.01)
+        return image.result()
 
 
 @pytest.fixture
@@ -69,7 +82,7 @@ def window():
 def test_image_is_exactly_the_client_area(window, state, foreground):
     hwnd, _ = window(state)
     _, _, w, h = win32gui.GetClientRect(hwnd)
-    img = capture_window(hwnd, foreground=foreground)
+    img = capture(hwnd, foreground)
     assert img.size == (w, h)
     # Edges next to the corners: Windows 11 rounds the corners themselves on the screen.
     near = SIZE - 1
@@ -84,7 +97,7 @@ def test_click_at_a_position_read_from_the_image_hits_the_button(window, foregro
     from snap.interact import click
 
     hwnd, clicks = window(win32con.SW_SHOWNORMAL)
-    img = capture_window(hwnd, foreground=foreground)
+    img = capture(hwnd, foreground)
     x, y = next((x, y) for y in range(SIZE + 1, img.height) for x in range(img.width)
                 if img.getpixel((x, y)) == RED)
     click(hwnd, x, y)
@@ -99,3 +112,48 @@ def test_window_with_empty_client_area_is_refused(window, foreground):
     with pytest.raises(SystemExit) as exc:
         capture_window(hwnd, foreground=foreground)
     assert exc.value.code == 2
+
+
+# The drawing thread is left behind and fails when the window is destroyed.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_window_that_does_not_answer_is_an_error(monkeypatch, capsys):
+    """The window belongs to a thread that never reads its messages."""
+    monkeypatch.setattr("snap.capture.DRAW_TIMEOUT", 0.3)
+    created, done, handles = threading.Event(), threading.Event(), []
+
+    def own_window():
+        handles.append(win32gui.CreateWindowEx(
+            win32con.WS_EX_NOACTIVATE, "STATIC", "h2t-snap-hung-test",
+            win32con.WS_POPUP | win32con.WS_VISIBLE, 0, 0, 50, 50, 0, 0, 0, None))
+        created.set()
+        done.wait(10)
+        win32gui.DestroyWindow(handles[0])
+
+    thread = threading.Thread(target=own_window)
+    thread.start()
+    try:
+        assert created.wait(5)
+        start = time.monotonic()
+        with pytest.raises(SystemExit) as exc:
+            capture_window(handles[0])
+        assert exc.value.code == 2 and time.monotonic() - start < 3
+        assert "does not answer" in capsys.readouterr().err
+    finally:
+        done.set()
+        thread.join()
+
+
+def test_window_that_is_not_drawn_is_an_error(window, monkeypatch, capsys):
+    hwnd, _ = window(win32con.SW_SHOWNORMAL)
+
+    class User32:
+        PrintWindow = staticmethod(lambda *_: 0)
+
+        def __getattr__(self, name):
+            return getattr(windll.user32, name)
+
+    monkeypatch.setattr("snap.capture.windll", SimpleNamespace(user32=User32()))
+    with pytest.raises(SystemExit) as exc:
+        capture(hwnd)
+    assert exc.value.code == 2
+    assert "could not be drawn" in capsys.readouterr().err
