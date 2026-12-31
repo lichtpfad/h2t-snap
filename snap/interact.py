@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import signal
 import sys
 import time
 from contextlib import contextmanager
@@ -15,6 +16,25 @@ CLICK_DELAY = 0.05
 DRAG_STEP_DELAY = 0.02
 CURSOR_TOLERANCE = 2  # px, display scaling may round the position
 VK_MASK = 0xE8  # assigned to nothing
+TYPE_TIMEOUT_MS = 10_000  # for one character
+
+_ctrl_c = []  # filled by Ctrl+C inside _ctrl_c_waits
+
+
+@contextmanager
+def _ctrl_c_waits():
+    """Let Ctrl+C end the command only in _check_in_front or at the end.
+
+    Anywhere else it could cut off a release and leave a button or a key down.
+    """
+    _ctrl_c.clear()
+    before = signal.signal(signal.SIGINT, lambda *_: _ctrl_c.append(True))
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, before)
+    if _ctrl_c:
+        raise KeyboardInterrupt
 
 
 def _make_lparam(x: int, y: int) -> int:
@@ -48,9 +68,10 @@ def _post_click(
 ) -> None:
     """Send mouse down/up messages."""
     lparam = _make_lparam(x, y)
-    win32gui.PostMessage(hwnd, down_msg, wparam, lparam)
-    time.sleep(CLICK_DELAY)
-    win32gui.PostMessage(hwnd, up_msg, 0, lparam)
+    with _ctrl_c_waits():
+        win32gui.PostMessage(hwnd, down_msg, wparam, lparam)
+        time.sleep(CLICK_DELAY)
+        win32gui.PostMessage(hwnd, up_msg, 0, lparam)
 
 
 def _modifier_flags(ctrl: bool = False, shift: bool = False) -> int:
@@ -79,15 +100,10 @@ def double_click(
 ) -> None:
     """True double click via WM_LBUTTONDBLCLK. Background-safe."""
     _check_point(hwnd, x, y)
-    lparam = _make_lparam(x, y)
     wparam = win32con.MK_LBUTTON | _modifier_flags(ctrl, shift)
-    win32gui.PostMessage(hwnd, win32con.WM_LBUTTONDOWN, wparam, lparam)
+    _post_click(hwnd, x, y, win32con.WM_LBUTTONDOWN, win32con.WM_LBUTTONUP, wparam)
     time.sleep(CLICK_DELAY)
-    win32gui.PostMessage(hwnd, win32con.WM_LBUTTONUP, 0, lparam)
-    time.sleep(CLICK_DELAY)
-    win32gui.PostMessage(hwnd, win32con.WM_LBUTTONDBLCLK, wparam, lparam)
-    time.sleep(CLICK_DELAY)
-    win32gui.PostMessage(hwnd, win32con.WM_LBUTTONUP, 0, lparam)
+    _post_click(hwnd, x, y, win32con.WM_LBUTTONDBLCLK, win32con.WM_LBUTTONUP, wparam)
 
 
 def right_click(
@@ -117,8 +133,14 @@ def type_text(hwnd: int, x: int, y: int, text: str) -> None:
     time.sleep(0.1)
     click(hwnd, x, y)
     time.sleep(CLICK_DELAY * 2)
-    for char in text:
-        win32api.SendMessage(hwnd, win32con.WM_CHAR, ord(char), 0)
+    # WM_CHAR carries 16 bits: an emoji goes as two codes.
+    codes = memoryview(text.encode("utf-16-le", "surrogatepass")).cast("H")
+    for typed, code in enumerate(codes):
+        try:
+            win32gui.SendMessageTimeout(
+                hwnd, win32con.WM_CHAR, code, 0, win32con.SMTO_NORMAL, TYPE_TIMEOUT_MS)
+        except win32gui.error:
+            _stop(f"the window does not answer after {typed} of {len(codes)} codes")
         time.sleep(0.01)
 
 
@@ -136,7 +158,9 @@ def _is_window(found: int, hwnd: int) -> bool:
 
 
 def _check_in_front(hwnd: int) -> None:
-    """Exit with code 3 if another window has come to the front."""
+    """Exit with code 3 if another window has come to the front. Obeys a waiting Ctrl+C."""
+    if _ctrl_c:
+        raise KeyboardInterrupt
     if not _is_window(win32gui.GetForegroundWindow(), hwnd):
         print("Error: another window is in front, stopped", file=sys.stderr)
         sys.exit(3)
@@ -187,7 +211,11 @@ def _button_held(hwnd: int, x: int, y: int, down: int, up: int):
     finally:
         try:
             if not over_app():
-                win32api.SetCursorPos(next((p for p in reversed(places) if is_safe(p)), places[0]))
+                safe = next((p for p in reversed(places) if is_safe(p)), None)
+                if not safe:
+                    print("Warning: no safe place left, the button is released over another app",
+                          file=sys.stderr)
+                win32api.SetCursorPos(safe or places[0])
                 time.sleep(DRAG_STEP_DELAY)
         finally:
             win32api.mouse_event(up, 0, 0)
@@ -195,7 +223,8 @@ def _button_held(hwnd: int, x: int, y: int, down: int, up: int):
 
 def _bring_to_front(hwnd: int, *points: tuple[int, int]) -> None:
     """Bring the window to the front. Exit with code 3 if a point is not in it or is covered."""
-    _check_hwnd(hwnd)
+    for x, y in points:
+        _check_point(hwnd, x, y)
     try:
         win32gui.SetForegroundWindow(hwnd)
     except win32gui.error as e:
@@ -203,7 +232,6 @@ def _bring_to_front(hwnd: int, *points: tuple[int, int]) -> None:
         sys.exit(3)
     time.sleep(0.2)
     for x, y in points:
-        _check_point(hwnd, x, y)
         if not _is_window(win32gui.WindowFromPoint(win32gui.ClientToScreen(hwnd, (x, y))), hwnd):
             print(f"Error: ({x},{y}) is covered by another window", file=sys.stderr)
             sys.exit(3)
@@ -225,11 +253,11 @@ def _cursor_at(hwnd: int, x: int, y: int):
 
 @contextmanager
 def _keys_held(ctrl: bool, shift: bool, alt: bool, cmd: bool):
-    """Hold the modifier keys down, release them afterwards."""
+    """Hold the modifier keys down, release them afterwards. Keys the user holds are left alone."""
     keys = [vk for vk, held in (
         (win32con.VK_CONTROL, ctrl), (win32con.VK_SHIFT, shift),
         (win32con.VK_MENU, alt), (win32con.VK_LWIN, cmd),
-    ) if held]
+    ) if held and not win32api.GetAsyncKeyState(vk) & 0x8000]
     try:
         for vk in keys:
             win32api.keybd_event(vk, 0, 0, 0)
@@ -254,7 +282,7 @@ def real_click(
         "middle": (win32con.MOUSEEVENTF_MIDDLEDOWN, win32con.MOUSEEVENTF_MIDDLEUP),
     }[button]
     _bring_to_front(hwnd, (x, y))
-    with _cursor_at(hwnd, x, y), _keys_held(ctrl, shift, alt, cmd):
+    with _ctrl_c_waits(), _cursor_at(hwnd, x, y), _keys_held(ctrl, shift, alt, cmd):
         for _ in range(count):
             with _button_held(hwnd, x, y, down, up):
                 time.sleep(CLICK_DELAY)
@@ -274,7 +302,7 @@ def drag(
     whatever is on the screen, so the window is checked before and during the drag.
     """
     _bring_to_front(hwnd, (x1, y1), (x2, y2))
-    with _cursor_at(hwnd, x1, y1), _keys_held(ctrl, shift, alt, cmd):
+    with _ctrl_c_waits(), _cursor_at(hwnd, x1, y1), _keys_held(ctrl, shift, alt, cmd):
         with _button_held(
             hwnd, x1, y1, win32con.MOUSEEVENTF_LEFTDOWN, win32con.MOUSEEVENTF_LEFTUP
         ) as over_app:

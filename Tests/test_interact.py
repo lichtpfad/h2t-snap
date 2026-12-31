@@ -28,6 +28,7 @@ def _mock_win32(monkeypatch):
     mock_con.MK_CONTROL = 0x0008
     mock_con.MK_SHIFT = 0x0004
     mock_gui.IsWindow.return_value = True
+    mock_gui.error = type("error", (Exception,), {})
     mock_gui.GetClientRect.return_value = (0, 0, 800, 600)
     monkeypatch.setitem(__import__("sys").modules, "win32gui", mock_gui)
     monkeypatch.setitem(__import__("sys").modules, "win32api", mock_api)
@@ -125,12 +126,30 @@ class TestDoubleClick:
                         con.WM_LBUTTONDBLCLK, con.WM_LBUTTONUP]
 
 
+def sent_codes(mocks):
+    return [c.args[2] for c in mocks["gui"].SendMessageTimeout.call_args_list]
+
+
 class TestTypeText:
     def test_type_sends_chars(self, _mock_win32):
         from snap.interact import type_text
-        type_text(100, 50, 30, "abc")
-        api = _mock_win32["api"]
-        assert api.SendMessage.call_count == 3  # one per char
+        type_text(100, 50, 30, "aЯ")
+        assert sent_codes(_mock_win32) == [0x61, 0x42F]
+
+    def test_emoji_is_sent_as_two_halves(self, _mock_win32):
+        from snap.interact import type_text
+        type_text(100, 50, 30, "😀")
+        assert sent_codes(_mock_win32) == [0xD83D, 0xDE00]
+
+    def test_stops_when_the_window_does_not_answer(self, _mock_win32, capsys):
+        from snap.interact import type_text
+        gui = _mock_win32["gui"]
+        gui.SendMessageTimeout.side_effect = [(1, 0), gui.error("timeout")]
+        with pytest.raises(SystemExit) as exc:
+            type_text(100, 50, 30, "abc")
+        assert exc.value.code == 3
+        assert gui.SendMessageTimeout.call_count == 2
+        assert "does not answer after 1 of 3 codes" in capsys.readouterr().err
 
     def test_type_brings_to_front(self, _mock_win32):
         from snap.interact import type_text
@@ -161,6 +180,7 @@ def test_nothing_is_sent_to_a_point_outside_the_window(_mock_win32, capsys, name
     assert exc.value.code == 3
     assert "outside the window (800x600)" in capsys.readouterr().err
     _mock_win32["gui"].PostMessage.assert_not_called()
+    _mock_win32["gui"].SetForegroundWindow.assert_not_called()
     _mock_win32["api"].mouse_event.assert_not_called()
 
 

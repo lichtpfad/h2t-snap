@@ -3,20 +3,24 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 PYTHON = sys.executable
 
 
-def run_snap(*args: str) -> subprocess.CompletedProcess:
+def run_snap(*args: str, **env: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [PYTHON, "-m", "snap", *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
         timeout=10,
+        env={**os.environ, **env},
     )
 
 
@@ -69,7 +73,38 @@ class TestCaptureCommand:
         assert result.returncode == 1
 
 
+    def test_path_with_cyrillic_letters_is_printed(self, tmp_path):
+        out = tmp_path / "Снимок.png"
+        result = run_snap("capture", "--screen", "-o", str(out), "--ttl", "0",
+                          PYTHONIOENCODING="cp1252")
+        assert result.returncode == 0
+        assert result.stdout.strip() == str(out.resolve())
+
+    def test_error_while_saving_is_a_failed_capture(self, tmp_path):
+        result = run_snap("capture", "--screen", "-o", str(tmp_path), "--ttl", "0", "--json")
+        assert result.returncode == 2
+        assert result.stdout == ""
+        assert result.stderr.startswith("Error: ")
+
+
+def test_unexpected_error_of_an_input_command(monkeypatch, capsys):
+    from snap import __main__ as cli
+
+    monkeypatch.setattr(cli, "cmd_hover", lambda _: 1 / 0)
+    monkeypatch.setattr("sys.argv", ["h2t-snap", "hover", "--hwnd", "1", "--x", "1", "--y", "1"])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    out, err = capsys.readouterr()
+    assert exc.value.code == 3
+    assert (out, err) == ("", "Error: ZeroDivisionError: division by zero\n")
+
+
 class TestNoArgs:
+    def test_no_window_is_a_wrong_argument(self):
+        result = run_snap("click", "--x", "1", "--y", "1")
+        assert result.returncode == 2
+        assert "--title or --hwnd required" in result.stderr
+
     def test_no_subcommand_shows_help(self):
         result = run_snap()
         has_usage = "usage" in result.stdout.lower() or "usage" in result.stderr.lower()
