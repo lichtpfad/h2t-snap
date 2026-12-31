@@ -91,11 +91,12 @@ public struct SystemPointer: PointerIO {
             var value: CFTypeRef?
             return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
         }
-        var pid: pid_t = 0
-        guard let appRef = attribute(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute),
-              AXUIElementGetPid(appRef as! AXUIElement, &pid) == .success else { return nil }
+        // The app first, then its focused window asked of the app itself: Bitwig answers that,
+        // but not the system-wide question for the focused app.
+        guard let pid = WindowManager.frontmostAppPID() else { return nil }
+        let appRef = AXUIElementCreateApplication(pid)
         var origin = CGPoint.zero, size = CGSize.zero
-        guard let windowRef = attribute(appRef as! AXUIElement, kAXFocusedWindowAttribute),
+        guard let windowRef = attribute(appRef, kAXFocusedWindowAttribute),
               let positionRef = attribute(windowRef as! AXUIElement, kAXPositionAttribute),
               let sizeRef = attribute(windowRef as! AXUIElement, kAXSizeAttribute),
               AXValueGetValue(positionRef as! AXValue, .cgPoint, &origin),
