@@ -67,17 +67,39 @@ public struct Interactor {
     }
 
     /// Clicks at the point, then types. With a target, a covered point stops before the click:
-    /// the click would focus the other window, and the text would go there.
+    /// the click would focus the other window, and the text would go there. Key events go to
+    /// the focused window, not to the target, so with a target the focus is checked before every
+    /// character: another app or another window of the same app stops the typing (#48). Limit:
+    /// the focus can still change between the check and the key, a few microseconds.
     public static func typeText(_ text: String, at point: CGPoint,
                                 target: PointerTarget? = nil, io: PointerIO = SystemPointer()) throws {
         try click(at: point, target: target, io: io)
-        usleep(100_000)
+        io.sleep(ms: 100)
+        var typed = 0
+        func stop(_ reason: String) -> SnapError {
+            .interactFailed("\(reason) after \(typed) of \(text.count) characters, typing stopped")
+        }
         for char in text {
+            if let target = target {
+                guard let focused = io.focusedWindow() else { throw stop("the focused window is unknown") }
+                guard focused.pid == target.pid, isSameFrame(focused.frame, target.frame) else {
+                    throw stop("another window has the focus")
+                }
+            }
             let chars = Array(String(char).utf16)
-            guard io.postKey(chars, down: true) else { continue }
-            _ = io.postKey(chars, down: false)
+            guard io.postKey(chars, down: true) else { throw stop("a key event was not created") }
+            guard io.postKey(chars, down: false) else {
+                throw stop("a key release was not created, the key may be held")
+            }
+            typed += 1
             io.sleep(ms: 20)
         }
+    }
+
+    /// Frames from Accessibility and from the window list may differ by rounding.
+    static func isSameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1
+            && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
     }
 
     /// Current cursor position in screen coordinates (top-left origin).

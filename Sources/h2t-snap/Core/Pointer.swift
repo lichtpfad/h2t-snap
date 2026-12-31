@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -6,6 +7,13 @@ public struct ScreenHit: Equatable {
     public let id: CGWindowID
     public let pid: pid_t
     public let name: String
+}
+
+/// The window that has the keyboard focus.
+public struct FocusedWindow: Equatable {
+    public let pid: pid_t
+    /// The window's frame in screen points.
+    public let frame: CGRect
 }
 
 /// The window that real input is meant for.
@@ -32,6 +40,8 @@ public protocol PointerIO {
     /// Notes where a stop by a signal puts things: the cursor back home, a held button
     /// released at the last place over the target's app. Nil clears.
     func noteForStop(home: CGPoint?, safePlace: CGPoint?)
+    /// The window that gets the keys now, if Accessibility can tell.
+    func focusedWindow() -> FocusedWindow?
 }
 
 public struct SystemPointer: PointerIO {
@@ -72,6 +82,23 @@ public struct SystemPointer: PointerIO {
 
     public func noteForStop(home: CGPoint?, safePlace: CGPoint?) {
         HeldInput.note(home: home, safePlace: safePlace)
+    }
+
+    public func focusedWindow() -> FocusedWindow? {
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        guard let appRef = attribute(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute),
+              let windowRef = attribute(appRef as! AXUIElement, kAXFocusedWindowAttribute),
+              let positionRef = attribute(windowRef as! AXUIElement, kAXPositionAttribute),
+              let sizeRef = attribute(windowRef as! AXUIElement, kAXSizeAttribute) else { return nil }
+        var pid: pid_t = 0
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard AXUIElementGetPid(appRef as! AXUIElement, &pid) == .success,
+              AXValueGetValue(positionRef as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(sizeRef as! AXValue, .cgSize, &size) else { return nil }
+        return FocusedWindow(pid: pid, frame: CGRect(origin: origin, size: size))
     }
 
     public func postKey(_ text: [UniChar], down: Bool) -> Bool {
