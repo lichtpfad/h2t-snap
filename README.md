@@ -53,7 +53,7 @@ h2t-snap capture --title "TouchDesigner"
 ### macOS
 
 ```bash
-# Build from source, install to PATH, then:
+# Download h2t-snap-macos-arm64 from Releases or build from source, install to PATH, then:
 
 # See what's running
 h2t-snap list
@@ -61,7 +61,7 @@ h2t-snap list
 
 # Screenshot a window
 h2t-snap capture --title "TouchDesigner" --json
-# → {"path": "/tmp/h2t-snap/snap_20260328.png", "width": 1920, "height": 1080, ...}
+# → {"path": "/var/folders/.../T/h2t-snap/snap_20260328.png", "width": 1920, "height": 1080, ...}
 
 # Click somewhere (coordinates are window-relative; h2t-snap converts to screen coords)
 h2t-snap click --title "TouchDesigner" --x 450 --y 320
@@ -69,6 +69,8 @@ h2t-snap click --title "TouchDesigner" --x 450 --y 320
 # Verify
 h2t-snap capture --title "TouchDesigner"
 ```
+
+On macOS `--title` also matches the name of the app. If TouchDesigner has a second window open, such as the Textport, `--title "TouchDesigner"` finds both and exits with code 4. Take the `window_id` from `list` then.
 
 30 seconds from download to first screenshot.
 
@@ -90,7 +92,14 @@ python build.py
 
 ### macOS
 
-Requires macOS 14+ (Sonoma or later). Build from source:
+Requires macOS 13 or later on Apple silicon. The release has a ready binary, `h2t-snap-macos-arm64`:
+
+```bash
+chmod +x h2t-snap-macos-arm64
+cp h2t-snap-macos-arm64 /usr/local/bin/h2t-snap
+```
+
+Or build from source:
 
 ```bash
 git clone https://github.com/lichtpfad/h2t-snap
@@ -101,8 +110,8 @@ cp .build/release/h2t-snap /usr/local/bin/
 ```
 
 **Permissions:** macOS requires two grants before h2t-snap can work:
-- **Screen Recording** — needed for `capture`. Grant in System Settings > Privacy & Security > Screen Recording.
-- **Accessibility** — needed for `click`, `type`, `hover`, `restore`. Grant in System Settings > Privacy & Security > Accessibility.
+- **Screen Recording** — needed for `capture`, and for the window titles in `list`. Grant in System Settings > Privacy & Security > Screen Recording.
+- **Accessibility** — needed for all clicks, `type`, `hover`, `drag` and `restore`. Grant in System Settings > Privacy & Security > Accessibility.
 
 On first run, h2t-snap triggers the system permission dialog automatically. If denied, it exits with code 5 and prints instructions. Re-run after granting.
 
@@ -110,17 +119,17 @@ On first run, h2t-snap triggers the system permission dialog automatically. If d
 
 ### Claude Code
 
-Add to `allowedTools` in `.claude/settings.json`:
+Add to `.claude/settings.json`:
 
 ```json
 {
   "permissions": {
-    "allowedTools": ["Bash(h2t-snap*)"]
+    "allow": ["Bash(h2t-snap list:*)", "Bash(h2t-snap capture:*)"]
   }
 }
 ```
 
-The agent can then use `h2t-snap` in Bash calls without permission prompts.
+The agent can then look without permission prompts. Claude Code still asks before a click, a drag or typed text. Keep it so for `--foreground`: it takes over the user's mouse.
 
 For guided usage, add a skill or a line in CLAUDE.md:
 
@@ -138,13 +147,13 @@ import subprocess, json
 # Capture
 result = subprocess.run(
     ["h2t-snap", "capture", "--title", "Photoshop", "--json"],
-    capture_output=True, text=True
+    capture_output=True, encoding="utf-8", check=True
 )
 data = json.loads(result.stdout)
 screenshot_path = data["path"]  # pass to vision model
 
 # Act
-subprocess.run(["h2t-snap", "click", "--title", "Photoshop", "--x", "450", "--y", "320"])
+subprocess.run(["h2t-snap", "click", "--title", "Photoshop", "--x", "450", "--y", "320"], check=True)
 ```
 
 ### Output contract
@@ -164,7 +173,7 @@ subprocess.run(["h2t-snap", "click", "--title", "Photoshop", "--x", "450", "--y"
 
 (`hwnd` on Windows, `window_id` on macOS)
 
-**interact** commands (click, type, etc.) produce no output on success. Errors go to stderr.
+**interact** commands (click, type, etc.) produce no output on success. Errors go to stderr. Output is UTF-8.
 
 ## CLI Reference
 
@@ -181,9 +190,11 @@ h2t-snap capture --title "App" --json      # JSON metadata
 h2t-snap capture --title "App" --ttl 0     # disable auto-cleanup
 ```
 
-Default: saves to `%TEMP%/h2t-snap/` (Windows) or `/tmp/h2t-snap/` (macOS), auto-deletes after 30 minutes.
+Default folder: `h2t-snap` in the user's temporary folder (`%TEMP%` on Windows, `$TMPDIR` on macOS).
 
-Note: `--foreground` (fast mss capture) is Windows-only and not available on macOS. CGWindowListCreateImage captures any window regardless of occlusion.
+**Screenshots may show private data.** Each `capture` deletes `snap_*.png` files older than 30 minutes from the default folder. Nothing deletes them if `capture` does not run again. Files saved with `-o` in another folder are never deleted. `-o` overwrites an existing file.
+
+`capture --foreground` is for Windows only. It copies the screen where the window is, so the image also shows any window that covers it. Without the flag the image shows only the window itself, also when it is covered.
 
 ### Interact
 
@@ -211,19 +222,29 @@ Coordinates are always **window-relative**. h2t-snap converts to screen coordina
 - Windows: click, hover, and mouse buttons work in background (window can be behind others), unless a click has `--foreground`. Type brings the window to foreground. Drag does too, and it moves the real cursor, then puts it back.
 - macOS: CGEvent always moves the real cursor, and the press goes to whatever window is at the point. Clicks and `type` do not bring the window to the front: if another window covers the point, they send nothing and exit with code 3. This is checked before every press, also the second one of `dclick`. Drag brings the window to the front.
 
-`drag` takes `--steps` (moves between press and release, default 20) and `--hold-ms` (pause after the press, default 100). With `--safe-zone`, both points must be inside the zone. Both points must be inside the window and not covered by another one. If another window comes to the front during the drag, the drag stops and the button is released. Both cases exit with code 3. It also stops if the mouse was moved before the press, if the cursor leaves the window or if another app covers the end point; the button is then released at the last safe place inside the window, so what you drag may land there.
+`drag` takes `--steps` (moves between press and release, default 20) and `--hold-ms` (pause after the press, default 100). With `--safe-zone`, both points must be inside the zone. Both points must be inside the window and not covered by another one.
+
+`drag` stops with code 3 if:
+- another window comes to the front;
+- the mouse was moved before the press;
+- the cursor leaves the window;
+- another app covers the end point.
+
+The button is then released at the last place that is still over the app, so what you drag may land there. If other apps cover every such place, the button is released at the start point, and a message on stderr says so.
+
+A point outside the window is refused with code 3 on Windows, for all clicks, `type`, `hover` and `drag`. The title bar and the menu bar are outside.
 
 #### Safety flags
 
 ```bash
 h2t-snap click --title "App" --x 450 --y 320 --dry-run
-# Prints JSON with action, coordinates (window-relative + screen-absolute), window info — without executing
+# Prints JSON with action, window-relative coordinates and window info, without executing (macOS adds screen_absolute)
 
 h2t-snap click --title "App" --x 450 --y 320 --safe-zone "0,0,800,600"
 # Restricts clicks to the given window-relative rectangle. Exits with code 3 if outside.
 ```
 
-`--dry-run` is useful for agent verification before acting. `--safe-zone "x1,y1,x2,y2"` prevents clicks outside a known-safe region.
+`--dry-run` is useful for agent verification before acting. It does not show the modifier keys or `--foreground`. `--safe-zone "x1,y1,x2,y2"` prevents clicks outside a known-safe region.
 
 ### Restore
 
@@ -255,6 +276,26 @@ All commands accept `--title` (substring match) or a platform-specific handle fl
 
 If `--title` matches multiple windows, h2t-snap exits with code 4 and prints matches to stderr. Use `list` to find exact handles.
 
+## Known limits
+
+**Both platforms**
+- The window is checked just before the input. It can still change in the moment between the check and the press.
+- Ctrl+C lets the button and the keys go. A killed process does not: a button or a key may stay down. The same is true for Ctrl+Break on Windows. On macOS SIGTERM and SIGHUP let them go too.
+
+**Windows**
+- `type` sends the text to the window itself. If the text field is a window of its own, as in many classic programs, nothing is typed and the exit code is still 0 ([#69](https://github.com/lichtpfad/h2t-snap/issues/69)). Give the `--hwnd` of the field, if you know it.
+- `type` exits with code 3 if the window does not take a character within 10 seconds.
+- Windows does not let a normal program control a window that runs as administrator.
+- Ctrl, Shift, Alt or Win that is already down is neither pressed nor released.
+- Display scaling was checked at 100% and 150%.
+
+**macOS**
+- `type` checks the focus before every character. If another window takes the focus, the last character may still reach that window.
+- `type` stops if the click opens a field in a window of its own, such as a popover, or if the click moves the window.
+- A visible Dock over the point is not noticed by clicks, `type` and `drag`.
+- `hover` does not check what is at the point.
+- `restore` gives the focus back to the previous app, but not to the previous window of the same app.
+
 ## Comparison
 
 | | h2t-snap | Playwright | Computer Use (Anthropic) |
@@ -274,10 +315,14 @@ If `--title` matches multiple windows, h2t-snap exits with code 4 and prints mat
 |------|---------|
 | 0 | Success |
 | 1 | Window not found |
-| 2 | Capture failed |
-| 3 | Interact failed (includes safe-zone violation) |
+| 2 | Capture failed, also when the file cannot be written. On Windows also wrong arguments |
+| 3 | Interact failed (includes a wrong or violated safe zone) |
 | 4 | Ambiguous title — multiple windows matched |
 | 5 | Permission denied (macOS only) |
+| 64 | Wrong arguments (macOS only) |
+| 130 | Stopped by Ctrl+C |
+
+On macOS a stop by another signal gives 128 + its number, for example 143 for SIGTERM.
 
 ## Performance
 
@@ -339,15 +384,15 @@ The skill provides agents with guided instructions for the capture → act → v
 ```bash
 python -m venv .venv && source .venv/Scripts/activate
 pip install -e ".[dev]"
-pytest tests/ -v       # 35 tests
-ruff check snap/ tests/
+pytest Tests -v
+ruff check snap Tests
 ```
 
 ### macOS (Swift)
 
 ```bash
 swift build            # debug build
-swift test             # 14 tests
+swift test             # needs Xcode
 swift build -c release # optimized binary
 ```
 
