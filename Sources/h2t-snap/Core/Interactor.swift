@@ -7,69 +7,73 @@ public struct Interactor {
         return CGPoint(x: windowRect[0] + x, y: windowRect[1] + y)
     }
 
-    public static func click(at point: CGPoint, ctrl: Bool = false, shift: Bool = false) {
+    public static func click(at point: CGPoint, modifiers: CGEventFlags = []) {
         let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
                            mouseCursorPosition: point, mouseButton: .left)
         let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
                          mouseCursorPosition: point, mouseButton: .left)
-        applyModifiers(down, ctrl: ctrl, shift: shift)
-        applyModifiers(up, ctrl: ctrl, shift: shift)
+        applyModifiers(down, modifiers)
+        applyModifiers(up, modifiers)
         down?.post(tap: .cghidEventTap)
         usleep(50_000)
         up?.post(tap: .cghidEventTap)
+        releaseModifiers(modifiers)
     }
 
-    public static func doubleClick(at point: CGPoint, ctrl: Bool = false, shift: Bool = false) {
+    public static func doubleClick(at point: CGPoint, modifiers: CGEventFlags = []) {
         let down1 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
                             mouseCursorPosition: point, mouseButton: .left)
         down1?.setIntegerValueField(.mouseEventClickState, value: 1)
-        applyModifiers(down1, ctrl: ctrl, shift: shift)
+        applyModifiers(down1, modifiers)
         down1?.post(tap: .cghidEventTap)
         usleep(50_000)
 
         let up1 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
                           mouseCursorPosition: point, mouseButton: .left)
         up1?.setIntegerValueField(.mouseEventClickState, value: 1)
-        applyModifiers(up1, ctrl: ctrl, shift: shift)
+        applyModifiers(up1, modifiers)
         up1?.post(tap: .cghidEventTap)
         usleep(50_000)
 
         let down2 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
                             mouseCursorPosition: point, mouseButton: .left)
         down2?.setIntegerValueField(.mouseEventClickState, value: 2)
-        applyModifiers(down2, ctrl: ctrl, shift: shift)
+        applyModifiers(down2, modifiers)
         down2?.post(tap: .cghidEventTap)
         usleep(50_000)
 
         let up2 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
                           mouseCursorPosition: point, mouseButton: .left)
         up2?.setIntegerValueField(.mouseEventClickState, value: 2)
-        applyModifiers(up2, ctrl: ctrl, shift: shift)
+        applyModifiers(up2, modifiers)
         up2?.post(tap: .cghidEventTap)
+        releaseModifiers(modifiers)
     }
 
-    public static func rightClick(at point: CGPoint, ctrl: Bool = false, shift: Bool = false) {
+    public static func rightClick(at point: CGPoint, modifiers: CGEventFlags = []) {
         let down = CGEvent(mouseEventSource: nil, mouseType: .rightMouseDown,
                            mouseCursorPosition: point, mouseButton: .right)
         let up = CGEvent(mouseEventSource: nil, mouseType: .rightMouseUp,
                          mouseCursorPosition: point, mouseButton: .right)
-        applyModifiers(down, ctrl: ctrl, shift: shift)
-        applyModifiers(up, ctrl: ctrl, shift: shift)
+        applyModifiers(down, modifiers)
+        applyModifiers(up, modifiers)
         down?.post(tap: .cghidEventTap)
         usleep(50_000)
         up?.post(tap: .cghidEventTap)
+        releaseModifiers(modifiers)
     }
 
-    public static func middleClick(at point: CGPoint, ctrl: Bool = false, shift: Bool = false) {
+    public static func middleClick(at point: CGPoint, modifiers: CGEventFlags = []) {
         let down = CGEvent(mouseEventSource: nil, mouseType: .otherMouseDown,
                            mouseCursorPosition: point, mouseButton: .center)
         let up = CGEvent(mouseEventSource: nil, mouseType: .otherMouseUp,
                          mouseCursorPosition: point, mouseButton: .center)
-        applyModifiers(down, ctrl: ctrl, shift: shift)
-        applyModifiers(up, ctrl: ctrl, shift: shift)
+        applyModifiers(down, modifiers)
+        applyModifiers(up, modifiers)
         down?.post(tap: .cghidEventTap)
         usleep(50_000)
         up?.post(tap: .cghidEventTap)
+        releaseModifiers(modifiers)
     }
 
     public static func hover(at point: CGPoint) {
@@ -105,7 +109,7 @@ public struct Interactor {
     /// `inFront` is called before the press, during the hold and before every step; when it
     /// throws, the button is released and the error goes up.
     public static func drag(from: CGPoint, to: CGPoint, steps: Int, holdMs: Int,
-                            ctrl: Bool = false, shift: Bool = false,
+                            modifiers: CGEventFlags = [],
                             inFront: () throws -> Void) throws {
         let log = ProcessInfo.processInfo.environment["H2T_SNAP_DRAG_LOG"] == "1"
         let cursor = cursorPosition()
@@ -124,12 +128,15 @@ public struct Interactor {
             // Apps that hide the cursor while a knob turns read these fields, not the position.
             e.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx))
             e.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy))
-            applyModifiers(e, ctrl: ctrl, shift: shift)
+            applyModifiers(e, modifiers)
             e.post(tap: .cghidEventTap)
         }
 
         post(.leftMouseDown, at: from)
-        defer { post(.leftMouseUp, at: cursorPosition()) }
+        defer {
+            post(.leftMouseUp, at: cursorPosition())
+            releaseModifiers(modifiers)
+        }
         var waited = 0
         while waited < holdMs {
             try inFront()
@@ -156,11 +163,27 @@ public struct Interactor {
         }
     }
 
-    private static func applyModifiers(_ event: CGEvent?, ctrl: Bool, shift: Bool) {
-        guard let event = event else { return }
-        var flags = event.flags
+    /// Event flags for the modifier flags of the CLI.
+    public static func modifierFlags(ctrl: Bool, shift: Bool, alt: Bool, cmd: Bool) -> CGEventFlags {
+        var flags: CGEventFlags = []
         if ctrl { flags.insert(.maskControl) }
         if shift { flags.insert(.maskShift) }
-        event.flags = flags
+        if alt { flags.insert(.maskAlternate) }
+        if cmd { flags.insert(.maskCommand) }
+        return flags
+    }
+
+    private static func applyModifiers(_ event: CGEvent?, _ modifiers: CGEventFlags) {
+        guard let event = event else { return }
+        event.flags = event.flags.union(modifiers)
+    }
+
+    /// macOS takes the flags of a posted event as the keys held down, until the next event.
+    /// Post one plain event, so no modifier stays down after the command.
+    private static func releaseModifiers(_ modifiers: CGEventFlags) {
+        guard !modifiers.isEmpty else { return }
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                mouseCursorPosition: cursorPosition(), mouseButton: .left)?
+            .post(tap: .cghidEventTap)
     }
 }
