@@ -12,8 +12,9 @@ on:
         description: "existing tag to build, e.g. v0.2.1"
         required: true
 
+# The build jobs run code of other projects: they may only read. Only publish may write.
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -22,17 +23,18 @@ jobs:
   macos:
     runs-on: macos-latest        # Apple Silicon; macos-14 is retired (2026-12-27)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.TAG }}
-      - run: swift build -c release
+          persist-credentials: false
+      - run: swift build -c release --force-resolved-versions
       - name: Version matches the tag
         run: |
           got="$(.build/release/h2t-snap --version)"
           echo "binary: $got, tag: $TAG"
-          case "$got" in *"${TAG#v}"*) ;; *) exit 1 ;; esac
+          [ "v${got##* }" = "$TAG" ]
       - run: cp .build/release/h2t-snap h2t-snap-macos-arm64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos
           path: h2t-snap-macos-arm64
@@ -40,21 +42,22 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - run: python -m pip install ".[build]"
+      - run: python -m pip install --require-hashes --only-binary :all: -r requirements-build.txt
       - run: python build.py
       - name: Version matches the tag
         shell: bash
         run: |
-          got="$(dist/h2t-snap.exe --version)"
+          got="$(dist/h2t-snap.exe --version | tr -d '\r')"
           echo "binary: $got, tag: $TAG"
-          case "$got" in *"${TAG#v}"*) ;; *) exit 1 ;; esac
-      - uses: actions/upload-artifact@v4
+          [ "v${got##* }" = "$TAG" ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
           path: dist/h2t-snap.exe
@@ -62,8 +65,10 @@ jobs:
   publish:
     needs: [macos, windows]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: out
       - name: Create or update the release
@@ -75,5 +80,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $files --clobber
           else
-            gh release create "$TAG" $files --title "h2t-snap $TAG" --generate-notes
+            gh release create "$TAG" $files --verify-tag --title "h2t-snap $TAG" --generate-notes
           fi
