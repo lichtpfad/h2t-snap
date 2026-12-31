@@ -28,6 +28,24 @@ Commit `fd0f0cb`. The macOS code was reviewed by the Windows session, the Window
 | #56 | README is wrong in several places, limits are not stated | docs | reading, partly run |
 | #57 | Small findings | low | mixed |
 
+## Where the second engine was stricter
+
+It rated 7 findings high on each platform. The severities above were proposed by the Windows session, which also wrote much of the Windows code, so the differences are listed for the owner.
+
+| Its high finding | Here | Reason |
+|---|---|---|
+| Clean-up deletes images that are not its own (both), also behind a junction (Windows) | medium, #50 | Only in the program's own folder, and the junction has to be made by somebody. **But the runs confirmed it and it destroys files: recommended as a release blocker** |
+| `drag`: no safe place left, release over another app (both) | low, #57 | Another app has to cover the whole window within a second; the button has to be released somewhere |
+| `drag` passes over another app and goes on (Windows) | not taken | Only the release drops something, and that place is checked |
+| Keys: second Ctrl+C, a key the user holds (Windows) | low, #57 | Needs a second Ctrl+C within milliseconds, or a held key |
+| `type` goes on after a focus change (Windows) | limit, #56 | The text still goes to the asked window |
+| `--output` overwrites a file (Windows; medium on macOS) | docs, #56 | The caller names the file; usual for such tools |
+| Keys stay down after a stop before the press (macOS) | medium, #49 | Fixed together with the high one |
+| Release event cannot be created (macOS) | not taken | No known way to make this happen |
+| A visible Dock over the point (macOS) | limit, #56 | Known since #40: the Dock keeps a transparent window over the whole screen |
+
+`type` and the signals on macOS are high in both lists. Also not taken: other windows of the same app count as safe during `drag` (needed for the drag picture in Bitwig); clicks at 150% scaling (measured in #37, they hit).
+
 ## Checks of #44
 
 **The whole**
@@ -36,7 +54,7 @@ Commit `fd0f0cb`. The macOS code was reviewed by the Windows session, the Window
 |---|---|
 | One contract on both platforms | Commands and JSON fields agree. Not listed in README: `screen_absolute` in `--dry-run` only on macOS, exit code for wrong arguments (2 and 64), unexpected errors on stdout on Windows, `capture --foreground` refused on macOS is listed (#53, #56, #57) |
 | The window is checked before every press | Yes for clicks, `type` and `drag` on both, by reading. Background clicks on Windows go to the window itself, without a check of the point (#53) |
-| No button or key stays down | Windows: yes after one Ctrl+C (mouse and keys replaced), not after a second one (#57). macOS: no (#49) |
+| No button or key stays down | Windows: yes after one Ctrl+C (mouse and keys replaced), not after a second one (#57) and not after a forced end of the process, for example by an agent's timeout (reading, limit, #56). macOS: no (#49) |
 | README, `--help`, `CLAUDE.md` match | README and one help text: no (#56). `CLAUDE.md` is corrected in PR #36 |
 
 **Security**
