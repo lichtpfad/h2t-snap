@@ -35,8 +35,9 @@ class FakeDesktop:
             self.pos = self.pressed_at
 
     def mouse_event(self, flag, *_):
-        self.pressed_at = self.pos if flag == DOWN else None
-        self.log.append(("down" if flag == DOWN else "up", self.pos))
+        kind = {DOWN: "down", UP: "up"}[flag]
+        self.pressed_at = self.pos if kind == "down" else None
+        self.log.append((kind, self.pos))
 
     def keybd_event(self, vk, _scan, flags, *_):
         self.log.append(("keyup" if flags == KEY_UP else "keydown", vk))
@@ -324,3 +325,43 @@ class TestDragStaysInTheWindow:
         with pytest.raises(RuntimeError):
             drag(HWND, 10, 20, 110, 70, steps=1)
         assert "up" in [k for k, _ in desktop.log]
+
+    def test_goes_back_past_places_that_are_covered_by_now(self, desktop):
+        from snap.interact import drag
+        end_x = 110 + ORIGIN[0]
+        covered = lambda: desktop.pressed_at and desktop.pos[0] == end_x  # noqa: E731
+        late = []
+
+        def under(p):
+            if covered():
+                late.append(1)
+            return 999 if late and p[0] > 1960 else HWND
+
+        desktop.gui.WindowFromPoint.side_effect = under
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 20, steps=5)
+        assert exc.value.code == 3
+        assert next(p for k, p in desktop.log if k == "up") == (1950, 20)
+
+    def test_uses_the_place_the_window_has_now(self, desktop):
+        from snap.interact import drag
+        desktop.gui.GetWindowRect.side_effect = (
+            lambda _: (1920, -100, 1980 if desktop.pos[0] >= 1950 else 2720, 600))
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 20, steps=5)
+        assert exc.value.code == 3
+        assert max(p[0] for k, p in desktop.log if k == "move") < 1980
+
+    def test_does_not_press_when_the_mouse_was_moved_away(self, desktop):
+        from snap.interact import drag
+
+        def nudged(p):
+            desktop.set_pos(p)
+            if p != (5, 5):
+                desktop.pos = (p[0] + 30, p[1])
+
+        sys.modules["win32api"].SetCursorPos.side_effect = nudged
+        with pytest.raises(SystemExit) as exc:
+            drag(HWND, 10, 20, 110, 70)
+        assert exc.value.code == 3
+        assert [k for k, _ in desktop.log] == ["move", "move"]

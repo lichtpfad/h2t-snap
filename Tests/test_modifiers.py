@@ -201,3 +201,13 @@ def test_focus_lost_while_the_button_is_down(desktop, front, code):
     else:
         run_cli("click", "--foreground")
     assert ups(desktop.log) == 1
+
+
+def test_click_does_not_press_when_the_mouse_was_moved_away(desktop):
+    """The same window, but maybe another button in it."""
+    desktop.gui.GetCursorPos.side_effect = (
+        lambda: (desktop.pos[0] + 30, desktop.pos[1]) if len(desktop.log) == 1 else desktop.pos)
+    with pytest.raises(SystemExit) as exc:
+        run_cli("click", "--foreground")
+    assert exc.value.code == 3
+    assert [k for k, _ in desktop.log] == ["move", "move"]

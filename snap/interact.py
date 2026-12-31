@@ -13,6 +13,7 @@ import win32process
 
 CLICK_DELAY = 0.05
 DRAG_STEP_DELAY = 0.02
+CURSOR_TOLERANCE = 2  # px, display scaling may round the position
 VK_MASK = 0xE8  # assigned to nothing
 
 
@@ -144,23 +145,29 @@ def _stop(reason: str) -> None:
 
 
 @contextmanager
-def _button_held(hwnd: int, down: int, up: int):
-    """Hold a mouse button down. Yields a function that remembers the cursor as a safe place.
+def _button_held(hwnd: int, x: int, y: int, down: int, up: int):
+    """Hold a mouse button down at (x, y). Yields a function that notes the cursor as a safe place.
 
     The button is released where the cursor is, or in the last safe place if another app
     is under the cursor: a release there could drop something into it.
     """
     _check_in_front(hwnd)
-    safe = win32gui.GetCursorPos()
-    if not _is_window(win32gui.WindowFromPoint(safe), hwnd):
+    start = win32gui.ClientToScreen(hwnd, (x, y))
+    pos = win32gui.GetCursorPos()
+    if max(abs(pos[0] - start[0]), abs(pos[1] - start[1])) > CURSOR_TOLERANCE:
+        _stop("the mouse was moved")
+    if not _is_window(win32gui.WindowFromPoint(pos), hwnd):
         _stop("another window is under the cursor")
+    places = [pos]
+
+    def is_safe(place: tuple[int, int]) -> bool:
+        return _is_app(win32gui.WindowFromPoint(place), hwnd)
 
     def over_app() -> bool:
-        nonlocal safe
         pos = win32gui.GetCursorPos()
-        if not _is_app(win32gui.WindowFromPoint(pos), hwnd):
+        if not is_safe(pos):
             return False
-        safe = pos
+        places.append(pos)
         return True
 
     try:
@@ -171,7 +178,7 @@ def _button_held(hwnd: int, down: int, up: int):
     finally:
         try:
             if not over_app():
-                win32api.SetCursorPos(safe)
+                win32api.SetCursorPos(next((p for p in reversed(places) if is_safe(p)), places[0]))
                 time.sleep(DRAG_STEP_DELAY)
         finally:
             win32api.mouse_event(up, 0, 0)
@@ -240,7 +247,7 @@ def real_click(
     _bring_to_front(hwnd, (x, y))
     with _cursor_at(hwnd, x, y), _keys_held(ctrl, shift, alt, cmd):
         for _ in range(count):
-            with _button_held(hwnd, down, up):
+            with _button_held(hwnd, x, y, down, up):
                 time.sleep(CLICK_DELAY)
                 if not _is_app(win32gui.GetForegroundWindow(), hwnd):
                     _stop("another app came to the front during the click")
@@ -259,11 +266,12 @@ def drag(
     """
     _bring_to_front(hwnd, (x1, y1), (x2, y2))
     with _cursor_at(hwnd, x1, y1), _keys_held(ctrl, shift, alt, cmd):
-        with _button_held(hwnd, win32con.MOUSEEVENTF_LEFTDOWN, win32con.MOUSEEVENTF_LEFTUP) as over_app:
+        with _button_held(
+            hwnd, x1, y1, win32con.MOUSEEVENTF_LEFTDOWN, win32con.MOUSEEVENTF_LEFTUP
+        ) as over_app:
             for waited in range(0, hold_ms, 20):
                 _check_in_front(hwnd)
                 time.sleep(min(20, hold_ms - waited) / 1000)
-            left, top, right, bottom = win32gui.GetWindowRect(hwnd)
             done_x = done_y = 0
             for i in range(1, steps + 1):
                 _check_in_front(hwnd)
@@ -274,6 +282,7 @@ def drag(
                 # back after every move, and absolute positions would then add up.
                 x, y = win32gui.GetCursorPos()
                 x, y = x + next_x - done_x, y + next_y - done_y
+                left, top, right, bottom = win32gui.GetWindowRect(hwnd)
                 if not (left <= x < right and top <= y < bottom):
                     _stop("the cursor left the window")
                 win32api.SetCursorPos((x, y))
