@@ -149,3 +149,14 @@ def test_key_is_released_when_the_button_fails(desktop):
         run_cli("click", "--alt", "--foreground")
     assert released(desktop.log)
     assert desktop.pos == (5, 5)
+
+
+@pytest.mark.parametrize("command", ["click", "drag"])
+def test_does_not_press_when_a_window_comes_to_front_with_the_key(desktop, command):
+    desktop.gui.GetForegroundWindow.side_effect = (
+        lambda: 999 if any(k == "keydown" for k, _ in desktop.log) else HWND)
+    with pytest.raises(SystemExit) as exc:
+        run_cli(command, "--cmd", *(["--foreground"] if command == "click" else []))
+    assert exc.value.code == 3
+    assert not any(k.startswith("left") for k, _ in desktop.log)
+    assert released(desktop.log)

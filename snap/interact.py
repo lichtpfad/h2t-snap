@@ -215,6 +215,7 @@ def drag(
     """
     _bring_to_front(hwnd, (x1, y1), (x2, y2))
     with _cursor_at(hwnd, x1, y1), _keys_held(ctrl, shift, alt, cmd):
+        _check_in_front(hwnd)
         try:
             win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0)
             for waited in range(0, hold_ms, 20):
