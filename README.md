@@ -195,7 +195,7 @@ h2t-snap rclick  --title "App" --x 450 --y 320          # right click
 h2t-snap mclick  --title "App" --x 450 --y 320          # middle click
 h2t-snap type    --title "App" --x 450 --y 320 --text "hello"  # type text
 h2t-snap hover   --title "App" --x 450 --y 320          # hover
-h2t-snap drag    --title "App" --from 120,840 --to 510,600  # left drag (Windows only so far)
+h2t-snap drag    --title "App" --from 120,840 --to 510,600  # left drag
 ```
 
 Modifier keys: `--ctrl`, `--shift` (combinable with any click).
