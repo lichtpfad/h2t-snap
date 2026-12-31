@@ -25,6 +25,8 @@ public protocol PointerIO {
               clickState: Int64, delta: CGPoint, modifiers: CGEventFlags) -> Bool
     func warp(_ point: CGPoint)
     func sleep(ms: Int)
+    /// Posts one event with no modifier flags, so no key stays down after the command.
+    func releaseKeys()
 }
 
 public struct SystemPointer: PointerIO {
@@ -50,4 +52,12 @@ public struct SystemPointer: PointerIO {
     public func warp(_ point: CGPoint) { CGWarpMouseCursorPosition(point) }
 
     public func sleep(ms: Int) { usleep(useconds_t(ms * 1000)) }
+
+    public func releaseKeys() {
+        guard let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                                  mouseCursorPosition: cursor(), mouseButton: .left) else { return }
+        // A new event starts with the keys held now, the modifiers included: clear them.
+        event.flags = []
+        event.post(tap: .cghidEventTap)
+    }
 }
